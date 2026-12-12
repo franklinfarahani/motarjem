@@ -1,0 +1,450 @@
+[
+  {
+    "name": "Alan Sans",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/alansans/AlanSans%5Bwght%5D.ttf",
+    "sha": "96e93ac16fd488698a88489e297a5de00b2c5dbd8f20c298ebd4d3acc4421b2a",
+    "size": 198132,
+    "fallback": false,
+    "family": "Alan Sans Light"
+  },
+  {
+    "name": "Alexandria",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/alexandria/Alexandria%5Bwght%5D.ttf",
+    "sha": "db8ae03b62d55a65aa4e04307878df8c00d6e5388e4800635cbe0e22b6411b64",
+    "size": 332488,
+    "fallback": false,
+    "family": "Alexandria"
+  },
+  {
+    "name": "Alkalami",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/alkalami/Alkalami-Regular.ttf",
+    "sha": "4410dfc591b918dd4360b0252b079855a8a00250de363c8c0163b29ddfc56434",
+    "size": 145540,
+    "fallback": true,
+    "family": "Alkalami"
+  },
+  {
+    "name": "Almarai",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/almarai/Almarai-Regular.ttf",
+    "sha": "5b5cad33c8e5922083728d271cdcda91f96ba291f1307eccc4f4ef732dc19622",
+    "size": 152824,
+    "fallback": false,
+    "family": "Almarai"
+  },
+  {
+    "name": "Alyamama",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/alyamama/Alyamama%5Bwght%5D.ttf",
+    "sha": "f09eb4ad2eaf1b0a7c990cb9b3b7658414405804d74775269fdddc25efdb1883",
+    "size": 220572,
+    "fallback": false,
+    "family": "Alyamama Light"
+  },
+  {
+    "name": "Amiri",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/amiri/Amiri-Regular.ttf",
+    "sha": "ab391c4147d054c48976e98322ad0eefe1427aa0e0502a12a4c75d80a70cfcd7",
+    "size": 431116,
+    "fallback": false,
+    "family": "Amiri"
+  },
+  {
+    "name": "Aref Ruqaa",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/arefruqaa/ArefRuqaa-Regular.ttf",
+    "sha": "ceb786d83ba92f35e96efcd8623c2858d288e0c543c8761ba35b1020989464f9",
+    "size": 110696,
+    "fallback": false,
+    "family": "Aref Ruqaa"
+  },
+  {
+    "name": "Aref Ruqaa Ink",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/arefruqaaink/ArefRuqaaInk-Regular.ttf",
+    "sha": "0415c2410b1e453f5d0ea0db114fb95d01f65ba2e9e2dc4ae67c5fb73c33e863",
+    "size": 568056,
+    "fallback": false,
+    "family": "Aref Ruqaa Ink"
+  },
+  {
+    "name": "Badeen Display",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/badeendisplay/BadeenDisplay-Regular.ttf",
+    "sha": "274805b3ee44f9b45a99bdcecf25cd44944c0a81f6cf8086b5cf30d00e860537",
+    "size": 78908,
+    "fallback": false,
+    "family": "Badeen Display"
+  },
+  {
+    "name": "Baloo Bhaijaan 2",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/baloobhaijaan2/BalooBhaijaan2%5Bwght%5D.ttf",
+    "sha": "3e9f07fbc796c0ddcb3e6e0aa26f9c86741d9f5b7f5cb72f4ed3c06e55a19336",
+    "size": 285508,
+    "fallback": false,
+    "family": "Baloo Bhaijaan 2"
+  },
+  {
+    "name": "Beiruti",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/beiruti/Beiruti%5Bwght%5D.ttf",
+    "sha": "c31f26b93e90ac916757de63c060370c5382457f85d50f64f930b96e5477f222",
+    "size": 678740,
+    "fallback": false,
+    "family": "Beiruti"
+  },
+  {
+    "name": "Blaka",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/blaka/Blaka-Regular.ttf",
+    "sha": "5cd0ff67dcfbc371c6450afffe10f6e7027ffada0c31f436beb8865e57b781a3",
+    "size": 58104,
+    "fallback": false,
+    "family": "Blaka"
+  },
+  {
+    "name": "Blaka Hollow",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/blakahollow/BlakaHollow-Regular.ttf",
+    "sha": "59cb30824e6023d454b4b44038cf44cdc9a4ad67f9795171c646c98ceb2bd542",
+    "size": 73852,
+    "fallback": false,
+    "family": "Blaka Hollow"
+  },
+  {
+    "name": "Blaka Ink",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/blakaink/BlakaInk-Regular.ttf",
+    "sha": "d745f0be7cf43f4e8998834ef730b3cab22a82db19d6a1737008b7b4a87112ea",
+    "size": 391520,
+    "fallback": false,
+    "family": "Blaka Ink"
+  },
+  {
+    "name": "Cairo",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/cairo/Cairo%5Bslnt,wght%5D.ttf",
+    "sha": "667c987182391c91f4e57a2f455b1794fb5e3ee6ca4ef3383e86bb690fa9c964",
+    "size": 599548,
+    "fallback": false,
+    "family": "Cairo"
+  },
+  {
+    "name": "Cairo Play",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/cairoplay/CairoPlay%5Bslnt,wght%5D.ttf",
+    "sha": "2c275b43ace54233a0960c3aa1d05b4e9e0e396a501cd3f8d446b16cc3362745",
+    "size": 608152,
+    "fallback": false,
+    "family": "Cairo Play"
+  },
+  {
+    "name": "Cascadia Code",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/cascadiacode/CascadiaCode%5Bwght%5D.ttf",
+    "sha": "30f2e14a5c389b346b1fce110c4ddcf0dc5ce8265faf5eca2ab7323f49dba590",
+    "size": 727940,
+    "fallback": false,
+    "family": "Cascadia Code"
+  },
+  {
+    "name": "Cascadia Mono",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/cascadiamono/CascadiaMono%5Bwght%5D.ttf",
+    "sha": "78864a1b4d03767a44731454a6f24c6b7d6e93fb5f62932860eb02e409cd50cb",
+    "size": 704344,
+    "fallback": false,
+    "family": "Cascadia Mono"
+  },
+  {
+    "name": "Changa",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/changa/Changa%5Bwght%5D.ttf",
+    "sha": "7c4f7a14d4b70ac8816ea8df3a0b127aee4c5f5af7239aca2afecc84ddc7f4d3",
+    "size": 132140,
+    "fallback": false,
+    "family": "Changa"
+  },
+  {
+    "name": "El Messiri",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/elmessiri/ElMessiri%5Bwght%5D.ttf",
+    "sha": "5d58d5259d2accccba39cffe12e1226e88b6afc5150e3605eb2a9c2fe06ccab0",
+    "size": 138664,
+    "fallback": false,
+    "family": "El Messiri"
+  },
+  {
+    "name": "Estedad",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/estedad/Estedad%5Bwght%5D.ttf",
+    "sha": "6e745beeeb0cae5eea7f38d3132597089548a622d87997b58944e5b1edfec5a1",
+    "size": 328340,
+    "fallback": false,
+    "family": "Estedad"
+  },
+  {
+    "name": "Firjar",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/firjar/Firjar%5Bwdth,wght%5D.ttf",
+    "sha": "77a23cca553d3d4f992ffe46dfb9687e54261cc82b5e7a4963ad026e64f561be",
+    "size": 143588,
+    "fallback": false,
+    "family": "Firjar Condensed Thin"
+  },
+  {
+    "name": "Fustat",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/fustat/Fustat%5Bwght%5D.ttf",
+    "sha": "ba09d90e6180e79334aadd42ea1ed0e97a405fadcd34412c1d02a6b8f679d402",
+    "size": 172620,
+    "fallback": false,
+    "family": "Fustat"
+  },
+  {
+    "name": "Google Sans",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/googlesans/GoogleSans%5BGRAD,opsz,wght%5D.ttf",
+    "sha": "d0a87d835a944b8b40d0e82a5651bb59ab97b936a2aeed5946eb57e7b2a3a90a",
+    "size": 4974940,
+    "fallback": false,
+    "family": "Google Sans"
+  },
+  {
+    "name": "Gulzar",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/gulzar/Gulzar-Regular.ttf",
+    "sha": "246337973ac64e8b70fe611405dcf32a395a8885c4497dc45dbc4975d3ac0831",
+    "size": 963496,
+    "fallback": false,
+    "family": "Gulzar"
+  },
+  {
+    "name": "Handjet",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/handjet/Handjet%5BELGR,ELSH,wght%5D.ttf",
+    "sha": "9262749e8bb0b73ebcae0e20428689c3c59576eebeb6c4e1020300d2d41bdf4d",
+    "size": 283912,
+    "fallback": false,
+    "family": "Handjet"
+  },
+  {
+    "name": "Harmattan",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/harmattan/Harmattan-Regular.ttf",
+    "sha": "5fbaafc51ad21663729b168afaff5f28d3e3087f1fc736ada32d7cd99674c0e0",
+    "size": 573500,
+    "fallback": false,
+    "family": "Harmattan"
+  },
+  {
+    "name": "IBM Plex Sans Arabic",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/ibmplexsansarabic/IBMPlexSansArabic-Regular.ttf",
+    "sha": "6f611412270a132bbac838da9259d4c68569b4175f3b3b8fa3fa36a30b56dab9",
+    "size": 235924,
+    "fallback": false,
+    "family": "IBM Plex Sans Arabic"
+  },
+  {
+    "name": "Jomhuria",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/jomhuria/Jomhuria-Regular.ttf",
+    "sha": "17b4b0453acdaafb940a8be8acccc968713e223e5d03942347f6562ca3b1dec3",
+    "size": 172276,
+    "fallback": false,
+    "family": "Jomhuria"
+  },
+  {
+    "name": "Katibeh",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/katibeh/Katibeh-Regular.ttf",
+    "sha": "334eeadb58eb442734fe7dea87412cbbd8c3fd00294252723aadf19a850cf11f",
+    "size": 189124,
+    "fallback": false,
+    "family": "Katibeh"
+  },
+  {
+    "name": "Kufam",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/kufam/Kufam%5Bwght%5D.ttf",
+    "sha": "f17a89b518c833de289598d0662bb9a07d09cc7d75b7079a15f1305f624bbcda",
+    "size": 428544,
+    "fallback": false,
+    "family": "Kufam"
+  },
+  {
+    "name": "Lalezar",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/lalezar/Lalezar-Regular.ttf",
+    "sha": "7b80807bc831f141de0f7dcf6816412bf0c548968d548c5156ca388733390ea9",
+    "size": 290016,
+    "fallback": false,
+    "family": "Lalezar"
+  },
+  {
+    "name": "Lateef",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/lateef/Lateef-Regular.ttf",
+    "sha": "fcbd9e0227a4d7238880defa5fd74c012d69351150709e559a8577446145c2fc",
+    "size": 241092,
+    "fallback": false,
+    "family": "Lateef"
+  },
+  {
+    "name": "Lemonada",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/lemonada/Lemonada%5Bwght%5D.ttf",
+    "sha": "84134e9e1da7d593839073157980a4d38296d2be10b61469a8f3169204959ad9",
+    "size": 189204,
+    "fallback": false,
+    "family": "Lemonada"
+  },
+  {
+    "name": "Mada",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/mada/Mada%5Bwght%5D.ttf",
+    "sha": "bf4d193ee78cea2fd8bdc9e64e5cb7e8a19ff76ab74f97a9a4a0e80f8f4cefde",
+    "size": 181408,
+    "fallback": false,
+    "family": "Mada"
+  },
+  {
+    "name": "Marhey",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/marhey/Marhey%5Bwght%5D.ttf",
+    "sha": "19c30686157ec965797fae8c8feb7bb142b082217227562d1a809c067df447e9",
+    "size": 198704,
+    "fallback": false,
+    "family": "Marhey Light"
+  },
+  {
+    "name": "Markazi Text",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/markazitext/MarkaziText%5Bwght%5D.ttf",
+    "sha": "424b7331681160ff2a4b209bfc356ea9564d429a7daea43ee4dc28de8ff4f9fe",
+    "size": 296896,
+    "fallback": false,
+    "family": "Markazi Text"
+  },
+  {
+    "name": "Mirza",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/mirza/Mirza-Regular.ttf",
+    "sha": "5b1ac6cb285ca3492e313a53d5252b9784bf7607f2835a2d44cb3cbad0168539",
+    "size": 177820,
+    "fallback": false,
+    "family": "Mirza"
+  },
+  {
+    "name": "Noto Kufi Arabic",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/notokufiarabic/NotoKufiArabic%5Bwght%5D.ttf",
+    "sha": "494f6b61469d7a02a2d63f0fc4930bb007388d8cfe551de5eb98354e100889f3",
+    "size": 434204,
+    "fallback": false,
+    "family": "Noto Kufi Arabic"
+  },
+  {
+    "name": "Noto Naskh Arabic",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/notonaskharabic/NotoNaskhArabic%5Bwght%5D.ttf",
+    "sha": "67b5a525a661b607971fbd3f96a81b89d3a768e74534fca84f18ac97e6fab72f",
+    "size": 307592,
+    "fallback": false,
+    "family": "Noto Naskh Arabic"
+  },
+  {
+    "name": "Noto Nastaliq Urdu",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/notonastaliqurdu/NotoNastaliqUrdu%5Bwght%5D.ttf",
+    "sha": "98a4787f34eb6fde57fb9a1121a8f216301196ab0da98ea110cad581be8abbcd",
+    "size": 690304,
+    "fallback": false,
+    "family": "Noto Nastaliq Urdu"
+  },
+  {
+    "name": "Noto Sans Arabic",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/notosansarabic/NotoSansArabic%5Bwdth,wght%5D.ttf",
+    "sha": "63111b5b2e074dd48cc67692e0a2726d86ee94c1c37fe8598257b7b4e87e869e",
+    "size": 844676,
+    "fallback": false,
+    "family": "Noto Sans Arabic"
+  },
+  {
+    "name": "Oi",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/oi/Oi-Regular.ttf",
+    "sha": "a406eece17ef2416ffefd6f57e4d5272ab2fa226c001ccf6aee7838231175203",
+    "size": 554780,
+    "fallback": false,
+    "family": "Oi"
+  },
+  {
+    "name": "Parastoo",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/parastoo/Parastoo%5Bwght%5D.ttf",
+    "sha": "f29efde7fbdc1ec5d2e2d009371103c6a06ec4f85ed1703306b5fa11d261a8e4",
+    "size": 170292,
+    "fallback": false,
+    "family": "Parastoo"
+  },
+  {
+    "name": "Playpen Sans Arabic",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/playpensansarabic/PlaypenSansArabic%5Bwght%5D.ttf",
+    "sha": "31122f11b6aa8a36a283f95797663a575afffbe2d52b69e496f3a2440942a226",
+    "size": 758132,
+    "fallback": false,
+    "family": "Playpen Sans Arabic"
+  },
+  {
+    "name": "Qahiri",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/qahiri/Qahiri-Regular.ttf",
+    "sha": "9c4d8cfba7b663dad7eeeeb52a625749f3e1f5ec472a0a6333e1684a2f43dbdf",
+    "size": 40728,
+    "fallback": false,
+    "family": "Qahiri"
+  },
+  {
+    "name": "Rakkas",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/rakkas/Rakkas-Regular.ttf",
+    "sha": "54278882e4774c14d50c3b555f127d0fe586366d5b787316ebbcbd8108829e60",
+    "size": 146824,
+    "fallback": false,
+    "family": "Rakkas"
+  },
+  {
+    "name": "Reem Kufi",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/reemkufi/ReemKufi%5Bwght%5D.ttf",
+    "sha": "33ead1986cd48c138c4d906c9e5a6341877268461f97623409a2014de1cd4aa4",
+    "size": 127152,
+    "fallback": false,
+    "family": "Reem Kufi"
+  },
+  {
+    "name": "Reem Kufi Fun",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/reemkufifun/ReemKufiFun%5Bwght%5D.ttf",
+    "sha": "d1342cebd08afc04a51bf9a28e5ac6a8299c5716c47df9b7ea27f94653aaa40f",
+    "size": 176328,
+    "fallback": false,
+    "family": "Reem Kufi Fun"
+  },
+  {
+    "name": "Reem Kufi Ink",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/reemkufiink/ReemKufiInk-Regular.ttf",
+    "sha": "45fecf59cff786a23357b61d282e5ad383438be9507f3aa9ea00eb0534d0a87e",
+    "size": 315764,
+    "fallback": false,
+    "family": "Reem Kufi Ink"
+  },
+  {
+    "name": "Rubik",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/rubik/Rubik%5Bwght%5D.ttf",
+    "sha": "1b3a7437ba2af80e465e773ed60c5036d1ba6ace492d89046dbcf18fb31e4e88",
+    "size": 359804,
+    "fallback": false,
+    "family": "Rubik Light"
+  },
+  {
+    "name": "Ruwudu",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/ruwudu/Ruwudu-Regular.ttf",
+    "sha": "ed5b134e7f389eecfdabc6bbbf9605177fa8b5b9984c8b24edbec908623d2c3b",
+    "size": 121440,
+    "fallback": true,
+    "family": "Ruwudu"
+  },
+  {
+    "name": "Scheherazade New",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/scheherazadenew/ScheherazadeNew-Regular.ttf",
+    "sha": "794bac8dc9e83d1d620bc471ea694f5f31d0965ce8006490a79dfc51a2d283b3",
+    "size": 331504,
+    "fallback": false,
+    "family": "Scheherazade New"
+  },
+  {
+    "name": "Vazirmatn",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/vazirmatn/Vazirmatn%5Bwght%5D.ttf",
+    "sha": "696249a2c74b39ffdef55de4df2809c5b639d3ff80d618d8160a095d2fd49dca",
+    "size": 241328,
+    "fallback": false,
+    "family": "Vazirmatn"
+  },
+  {
+    "name": "Vibes",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/vibes/Vibes-Regular.ttf",
+    "sha": "297d9c8499e7383ac7675932741625ab12d9bb3abd1c31d2659b385d965a7ab7",
+    "size": 78412,
+    "fallback": false,
+    "family": "Vibes"
+  },
+  {
+    "name": "Zain",
+    "url": "https://raw.githubusercontent.com/google/fonts/97b86ff6f36da243cc5de16185f9e82eebec2970/ofl/zain/Zain-Regular.ttf",
+    "sha": "2a2b8af3804039c7f500c43f581a4145012728bc3109ef15d48371700f5e1f63",
+    "size": 188468,
+    "fallback": false,
+    "family": "Zain"
+  }
+]

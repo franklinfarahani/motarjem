@@ -1,0 +1,116 @@
+{
+  "small": [
+    {
+      "url": "https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/config.json",
+      "sha": "b55496ac7940a7ae47d2c01eab40edfd8701feec1229d9cce3b40014383fb828",
+      "size": 2370
+    },
+    {
+      "url": "https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/model.bin",
+      "sha": "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671",
+      "size": 483546902
+    },
+    {
+      "url": "https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/tokenizer.json",
+      "sha": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab",
+      "size": 2203239
+    },
+    {
+      "url": "https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/vocabulary.txt",
+      "sha": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913",
+      "size": 459861
+    }
+  ],
+  "base": [
+    {
+      "url": "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/config.json",
+      "sha": "56a6d8110d311f19c8f0471e562832c7527f146b567275bfca59fcf7c184da9a",
+      "size": 2309
+    },
+    {
+      "url": "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/model.bin",
+      "sha": "d01c3014881c9c6f3133c182f3d2887eb6ca1c789a7538c5c007196857a0a6a9",
+      "size": 145217532
+    },
+    {
+      "url": "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/tokenizer.json",
+      "sha": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab",
+      "size": 2203239
+    },
+    {
+      "url": "https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/vocabulary.txt",
+      "sha": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913",
+      "size": 459861
+    }
+  ],
+  "persian": [
+    {
+      "url": "https://huggingface.co/MohammadBeigi/faster-whisper-large-v3-turbo-persian-int8/resolve/a965a9c36c1d65eedc5d51e14dac7bc14042e02e/config.json",
+      "sha": "b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e",
+      "size": 2263
+    },
+    {
+      "url": "https://huggingface.co/MohammadBeigi/faster-whisper-large-v3-turbo-persian-int8/resolve/a965a9c36c1d65eedc5d51e14dac7bc14042e02e/model.bin",
+      "sha": "25747b0e013cf40937937461ff6ac3f876ee39b29c33ecb4930976bf039d995c",
+      "size": 814054531
+    },
+    {
+      "url": "https://huggingface.co/MohammadBeigi/faster-whisper-large-v3-turbo-persian-int8/resolve/a965a9c36c1d65eedc5d51e14dac7bc14042e02e/tokenizer.json",
+      "sha": "826d9a9e02130598d138f73598bc96821d9e05b0ef7e99f03fe9a4bcedaf6c77",
+      "size": 3931381
+    },
+    {
+      "url": "https://huggingface.co/MohammadBeigi/faster-whisper-large-v3-turbo-persian-int8/resolve/a965a9c36c1d65eedc5d51e14dac7bc14042e02e/vocabulary.json",
+      "sha": "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1",
+      "size": 1068114
+    },
+    {
+      "url": "https://huggingface.co/MohammadBeigi/faster-whisper-large-v3-turbo-persian-int8/resolve/a965a9c36c1d65eedc5d51e14dac7bc14042e02e/preprocessor_config.json",
+      "sha": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711",
+      "size": 340
+    }
+  ],
+  "madlad": [
+    {
+      "url": "https://huggingface.co/Nextcloud-AI/madlad400-3b-mt-ct2-int8/resolve/aa32bbdeba7880eff2096ec044cb155a340a9400/config.json",
+      "sha": "90fb54962455a4e0a0bc7235c0f063d7e46d9c1a1ae003af8059809abd6aeece",
+      "size": 224
+    },
+    {
+      "url": "https://huggingface.co/Nextcloud-AI/madlad400-3b-mt-ct2-int8/resolve/aa32bbdeba7880eff2096ec044cb155a340a9400/model.bin",
+      "sha": "77b9fd9ab97c1259d07089b5f854393dad81bc5fb5647d3f9a5d101c94f40daa",
+      "size": 2950208329
+    },
+    {
+      "url": "https://huggingface.co/Nextcloud-AI/madlad400-3b-mt-ct2-int8/resolve/aa32bbdeba7880eff2096ec044cb155a340a9400/spiece.model",
+      "sha": "ef11ac9a22c7503492f56d48dce53be20e339b63605983e9f27d2cd0e0f3922c",
+      "size": 4427844
+    },
+    {
+      "url": "https://huggingface.co/Nextcloud-AI/madlad400-3b-mt-ct2-int8/resolve/aa32bbdeba7880eff2096ec044cb155a340a9400/shared_vocabulary.json",
+      "sha": "c327551ce3ca6efc7b437e11a267f79979893332dda8a1d146e2c950815193f8",
+      "size": 5477099
+    }
+  ],
+  "argos": [
+    {
+      "url": "https://argos-net.com/v1/translate-en_fa-1_5.argosmodel",
+      "sha": "9960466e7c3ea1732ef8a2260e8f25581498e9b4c3319b442ee1ea8ba0264466",
+      "size": 124013736
+    }
+  ],
+  "python": [
+    {
+      "url": "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip",
+      "sha": "4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3",
+      "size": 11133606
+    }
+  ],
+  "video": [
+    {
+      "url": "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip",
+      "sha": "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd",
+      "size": 119467219
+    }
+  ]
+}
