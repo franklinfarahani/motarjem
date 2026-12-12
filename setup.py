@@ -26,6 +26,7 @@ def package():
         print("Motarjem.exe is in use. Packaging a separate copy.", file=sys.stderr)
         shutil.copy2(binary, dest / "Motarjem.exe")
     shutil.copy2("assets/OFL.txt", dest)
+    shutil.copy2("assets/Inter-OFL.txt", dest)
     shutil.copy2("README.md", dest)
     print(dest / "Motarjem.exe")
 

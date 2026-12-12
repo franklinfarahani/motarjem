@@ -44,31 +44,11 @@ fn offline_samples_match_the_font_manifest() {
 }
 
 impl Studio {
-    pub fn install(
-        &mut self,
-        ids: Vec<String>,
-        existing: Option<PathBuf>,
-        generate: bool,
-        cx: &mut Context<Self>,
-    ) {
-        if self.busy {
-            return;
-        }
-        self.stop();
-        let total = ids.iter().map(|id| size_of(id)).sum();
+    pub(super) fn start_progress(&mut self, total: u64, cx: &mut Context<Self>) -> Arc<Progress> {
         let progress = Arc::new(Progress::default());
         self.progress = Some((progress.clone(), total));
         self.busy = true;
-        self.status(self.tr("Preparing local files…", "آماده‌سازی فایل‌ها…"));
-        let db = self.db.clone();
         let signal = progress.clone();
-        let packages = ids.clone();
-        let task = cx.background_executor().spawn(async move {
-            for id in packages {
-                db.install(&id, existing.as_deref(), &signal)?;
-            }
-            anyhow::Ok(())
-        });
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor()
@@ -92,6 +72,31 @@ impl Studio {
             }
         })
         .detach();
+        signal
+    }
+
+    pub fn install(
+        &mut self,
+        ids: Vec<String>,
+        existing: Option<PathBuf>,
+        generate: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if self.busy {
+            return;
+        }
+        self.stop();
+        let total = ids.iter().map(|id| size_of(id)).sum();
+        let signal = self.start_progress(total, cx);
+        self.status(self.tr("Preparing local files…", "آماده‌سازی فایل‌ها…"));
+        let db = self.db.clone();
+        let packages = ids.clone();
+        let task = cx.background_executor().spawn(async move {
+            for id in packages {
+                db.install(&id, existing.as_deref(), &signal)?;
+            }
+            anyhow::Ok(())
+        });
         cx.spawn(async move |this, cx| {
             let result = task.await;
             this.update(cx, |s, cx| {

@@ -1,6 +1,6 @@
 [package]
 name = "motarjem"
-version = "0.2.0"
+version = "0.3.1"
 edition = "2024"
 
 [dependencies]
@@ -20,6 +20,9 @@ ttf-parser = "0.25"
 image = { version = "0.25", default-features = false, features = ["png"] }
 cosmic-text = "0.14"
 raw-window-handle = "0.6"
+ring = "0.17"
+semver = "1"
+windows-sys = { version = "0.59", features = ["Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_Graphics_Gdi", "Win32_UI_Input_KeyboardAndMouse"] }
 
 [dev-dependencies]
 windows-sys = { version = "0.59", features = ["Win32_UI_WindowsAndMessaging", "Win32_System_Threading"] }

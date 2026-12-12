@@ -1,0 +1,33 @@
+name: Windows release
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check tag and derive the public update key
+        run: node .github/release.mjs prepare
+        env:
+          MOTARJEM_SIGNING_KEY: ${{ secrets.MOTARJEM_SIGNING_KEY }}
+      - run: cargo test --release --locked
+      - run: python setup.py --package
+      - name: Sign update manifest
+        run: node .github/release.mjs sign
+        env:
+          MOTARJEM_SIGNING_KEY: ${{ secrets.MOTARJEM_SIGNING_KEY }}
+      - name: Verify the packaged app using the client
+        run: cargo test --release --locked --lib verify_packaged_release -- --ignored
+      - name: Package portable app and licenses
+        run: Compress-Archive -Path dist/Motarjem -DestinationPath dist/Motarjem-windows-x64.zip
+      - name: Publish versioned release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$env:GITHUB_REF_NAME" --verify-tag --generate-notes dist/Motarjem-windows-x64.zip dist/Motarjem/Motarjem.exe dist/update.json

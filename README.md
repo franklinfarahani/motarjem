@@ -1,16 +1,25 @@
-# Motarjem 0.2
+# Motarjem 0.3
 
 A Windows 11 x64 editor for Farsi subtitles, written in Rust with GPUI 0.2.2.
 
 ## First use
 
-Launch `Motarjem.exe`. Use **فارسی** in the header for the right-to-left interface, or **English** to switch back. The custom title bar shows the video filename. Use **−** and **+** in the footer to zoom the UI from 80% to 150%. Click the percentage to reset to 100%. The shortcuts are Ctrl+−, Ctrl++ and Ctrl+0. Language, zoom, caption height, font and model choices persist on this PC.
+Launch `Motarjem.exe`. Use **فارسی** in the header for the right-to-left interface, or **English** to switch back. The title bar shows the video filename. Drag it to move the window or double-click to maximize or restore. Use **−** and **+** in the footer to zoom the UI from 80% to 150%. Click the percentage to reset to 100%. The shortcuts are Ctrl+−, Ctrl++ and Ctrl+0. Language, zoom, caption position, font and model choices persist on this PC.
 
 1. Open **Downloads**. Search **Models**, **Fonts** or **Tools**, filter installed items, and download or select individual choices. Download sizes are estimates for the network transfer. The installed files can take more space.
 2. Open or drop a video in the editor. Select **Farsi** for Persian speech, **English** for English, or **Auto-detect** for other languages. Choosing Farsi avoids downloading a translator. The generation button shows the combined size of missing resources. You can cancel downloads.
-3. Choose **Fit** for a complete frame over a blurred background or **Fill** for a center crop. Set the font by clicking its name. Choose white or gold text. Use **Top**, **Middle** or **Bottom** under the video, then **↑** and **↓** to fine-tune the vertical position in 5% steps. The percentage measures the center of each caption from the top of the frame. This setting applies to all captions in the preview and MP4.
+3. Under the preview, use **Frame** for Fit (blurred background) or Fill (center crop). Click a color swatch for white or gold. Hover over an icon for its name. Click the font name to change it.
+   Drag a visible caption on the video to move **all captions**. Grabbing a caption pauses playback. Use **Position** for top, middle or bottom, or adjust **X** and **Y** in 1% steps. The coordinates measure the caption center from the left (20–80%) and top (15–85%). The reset arrow restores X 50% and Y 75%. Long lines wrap more near the edges. Check longer captions before exporting.
 4. Click **Generate captions**. Play, pause, mute and click the timeline to seek. Selecting a caption jumps to its start. **Edit** pauses playback and opens a right-to-left field next to the video. The frame updates after you pause typing. Press Enter for a new line. Use **Apply** (Ctrl+Enter) to keep the change or **Cancel** (Esc) to discard it. An empty caption hides that line. On smaller screens or at high zoom, **Settings** above the transcript opens the generation options.
 5. **Export MP4** burns the captions into a new 1080 × 1920 H.264 video with AAC audio. **Save SRT** writes UTF-8 subtitles. Captions use Persian digits (۰۱۲۳۴۵۶۷۸۹). SRT cue numbers and timecodes use standard ASCII digits. SRT does not store the video styling or placement. Choose unused filenames. The app asks before closing with unsaved caption edits. A successful MP4 or SRT export clears that warning. Blank lines inside a caption are skipped in SRT because they separate cues.
+
+## App updates
+
+While this repository is private, each tester needs read access and [GitHub CLI](https://cli.github.com/) installed for Windows in its standard location. Run `gh auth login` for github.com once on each PC. The updater uses that session through the CLI. Once releases are public, the same app downloads them without signing in.
+
+The Windows release checks GitHub for updates on startup. Use the circled arrow beside the zoom controls to check again. When highlighted, hover for the version and download size. Click to download, then click again to confirm installation and restart. Export any edits first. Restarting closes the current session. Cancelling the download or closing the app before installing leaves the current version in place.
+
+Keep the portable app in a writable folder. Updates replace the executable and leave the previous version beside it as `Motarjem.exe.previous`. Models, tools and preferences stay in local app data. If a new build fails to open, close Motarjem and restore the previous executable. Local builds without a configured release feed omit the update button.
 
 ## Local models
 
@@ -30,13 +39,13 @@ The app downloads only requested packages and dependencies. Downloads use Window
 
 ## Fonts and credits
 
-Noto Sans Arabic ships with the app and is the default. Download any of the other 55 families individually from the [Google Fonts](https://github.com/google/fonts) catalog. Every row shows «سلام دنیا» in that font, even offline and before installation. The app loads these small previews when you open the Fonts tab. Alkalami and Ruwudu use Noto for words containing چ. FFmpeg uses a single outline color, so color and decorative variants can look alike. The transcript and Farsi interface retain Noto for readability.
+[Inter](https://github.com/rsms/inter) ships with the English interface under the SIL Open Font License. Noto Sans Arabic is the default caption font. Download any of the other 55 families individually from the [Google Fonts](https://github.com/google/fonts) catalog. Every row shows «سلام دنیا» in that font, even offline and before installation. The app loads these small previews when you open the Fonts tab. Alkalami and Ruwudu use Noto for words containing چ. FFmpeg uses a single outline color, so color and decorative variants can look alike. The transcript and Farsi interface retain Noto for readability.
 
 The Persian speech model uses [Givia's fine-tune](https://huggingface.co/givia/whisper-large-v3-turbo-persian) converted to INT8 by MohammadBeigi under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Weights are unchanged. The MADLAD-400 conversion is by Nextcloud AI. See the linked model cards, bundled Noto license and tool license files for credits.
 
 ## Development
 
-Use Rust MSVC (tested on 1.95.0), Visual Studio C++ Build Tools and a Windows SDK. The app itself builds without downloading model weights or installing Python. To assemble the small portable folder with the README and Noto license, use the optional packaging script.
+Use Rust MSVC (tested on 1.95.0), Visual Studio C++ Build Tools and a Windows SDK. The app itself builds without downloading model weights or installing Python. To assemble the small portable folder with the README and both font licenses, use the optional packaging script.
 
 ```text
 cargo build --release --locked
@@ -45,6 +54,24 @@ cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test --release
 ```
+
+### Publishing updates
+
+The Windows workflow uses GitHub Actions and publishes releases with the same visibility as the repository. Keep the same Ed25519 private key for every release. Restrict who can push release tags and change the workflow.
+
+1. **Only for a new repository without an existing signing key**, from the repository root in Git Bash, generate a key with Node.js 22 and set the repository secret with the GitHub CLI. Use a private folder you control outside the checkout for the key file and keep a secure backup.
+
+   ```text
+   node .github/release.mjs keygen > ../motarjem-signing-key.txt
+   gh secret set MOTARJEM_SIGNING_KEY < ../motarjem-signing-key.txt
+   ```
+
+   The key is a base64-encoded PKCS#8 Ed25519 private key. Replacing it breaks trust for existing installations.
+2. Set the stable version in Cargo.toml, run `cargo check` to refresh Cargo.lock, and commit and push both files with the code. Push a matching tag, for example `git tag v0.3.1` followed by `git push origin v0.3.1`. Ordinary branch pushes do not publish an update.
+3. The workflow embeds the repository and public key, tests the app, builds the portable ZIP, signs the version, target, size and SHA-256 digest, and verifies the manifest before publishing. Distribute **Motarjem-windows-x64.zip** for the first installation. Users of older builds need this one manual upgrade.
+4. For each later release, increment the version and push its tag. Leave the release assets named `update.json` and `Motarjem.exe`. The app checks the signature and downloads the versioned executable over HTTPS. This signature covers the update mechanism and is separate from Windows Authenticode.
+
+### Test fixtures
 
 The three JSON manifests in assets pin fonts, model downloads and Windows CPython wheels. requirements.txt records the locked inference dependencies behind the wheel manifest. Large assets, test downloads and builds are excluded from Git.
 

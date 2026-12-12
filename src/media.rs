@@ -25,6 +25,7 @@ pub struct Style {
     pub font: String,
     pub crop: bool,
     pub yellow: bool,
+    pub caption_x: u8,
     pub caption_y: u8,
 }
 
@@ -34,6 +35,7 @@ impl Default for Style {
             font: NOTO.into(),
             crop: false,
             yellow: false,
+            caption_x: Settings::default().caption_x,
             caption_y: Settings::default().caption_y,
         }
     }
@@ -75,6 +77,9 @@ fn captions(cues: &[Cue], style: &Style) -> String {
         .find(|f| f.name == style.font)
         .map(|f| &f.family)
         .expect("validated Google font");
+    let x = u32::from(style.caption_x.clamp(20, 80)) * 1080 / 100;
+    // Reflow long lines as their centre approaches either edge of the frame.
+    let margin = 122.max(540 - x.min(1080 - x) + 24);
     let mut script = format!("[Script Info]
 ScriptType: v4.00+
 PlayResX: 1080
@@ -85,7 +90,7 @@ YCbCr Matrix: TV.709
 
 [V4+ Styles]
 Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding
-Style: Main,{font},123,{color},{color},&H00111018,&H80111018,-1,0,0,0,100,100,0,0,1,6,3,5,108,136,0,1
+Style: Main,{font},123,{color},{color},&H00111018,&H80111018,-1,0,0,0,100,100,0,0,1,6,3,5,{margin},{margin},0,1
 
 [Events]
 Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
@@ -116,7 +121,7 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
             text
         };
         script.push_str(&format!(
-            "Dialogue: 0,{},{},Main,,0,0,0,,{{\\pos(526,{y})}}\u{200f}{}\u{200f}\n",
+            "Dialogue: 0,{},{},Main,,0,0,0,,{{\\pos({x},{y})}}\u{200f}{}\u{200f}\n",
             ass_time(c.start),
             ass_time(c.end),
             text
@@ -188,21 +193,7 @@ pub(super) fn renderer(
     cues: &[Cue],
     style: &Style,
 ) -> Result<(TempDir, Command, String)> {
-    let dir = TempDir::new()?;
-    fs::create_dir(dir.path().join("fonts"))?;
-    fs::write(dir.path().join("fonts/NotoSansArabic.ttf"), FONT)?;
-    if style.font != NOTO {
-        fs::copy(
-            db.path(&style.font).join("font.ttf"),
-            dir.path().join("fonts/selected.ttf"),
-        )?;
-    }
-    fs::write(dir.path().join("text.ass"), captions(cues, style))?;
-    let mut ffmpeg = Command::new(db.program("ffmpeg").context("FFmpeg is missing")?);
-    ffmpeg.creation_flags(NO_CONSOLE);
-    ffmpeg
-        .current_dir(dir.path())
-        .args(["-hide_banner", "-nostdin", "-loglevel", "error", "-y"]);
+    let (dir, ffmpeg) = caption_renderer(db, cues, style)?;
     ensure!(source.is_absolute(), "Select a video using its full path");
     // Only fixed, relative names enter the filter graph. Drive letters and punctuation
     // in the user's paths are passed directly as process arguments.
@@ -211,11 +202,62 @@ pub(super) fn renderer(
     } else {
         "split[base][clip];[base]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,boxblur=15:2,eq=brightness=-0.18,scale=1080:1920[bg];[clip]scale=1080:1920:force_original_aspect_ratio=decrease:force_divisible_by=2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2"
     };
-    Ok((
-        dir,
-        ffmpeg,
-        format!("[0:V:0]{layout},setsar=1,ass=text.ass:fontsdir=fonts:shaping=complex"),
-    ))
+    let ass = if cues.is_empty() {
+        String::new()
+    } else {
+        format!(",{ASS}")
+    };
+    Ok((dir, ffmpeg, format!("[0:V:0]{layout},setsar=1{ass}")))
+}
+
+const ASS: &str = "ass=text.ass:fontsdir=fonts:shaping=complex";
+
+fn caption_renderer(db: &Library, cues: &[Cue], style: &Style) -> Result<(TempDir, Command)> {
+    let dir = TempDir::new()?;
+    if !cues.is_empty() {
+        fs::create_dir(dir.path().join("fonts"))?;
+        fs::write(dir.path().join("fonts/NotoSansArabic.ttf"), FONT)?;
+        if style.font != NOTO {
+            fs::copy(
+                db.path(&style.font).join("font.ttf"),
+                dir.path().join("fonts/selected.ttf"),
+            )?;
+        }
+        fs::write(dir.path().join("text.ass"), captions(cues, style))?;
+    }
+    let mut ffmpeg = Command::new(db.program("ffmpeg").context("FFmpeg is missing")?);
+    ffmpeg.creation_flags(NO_CONSOLE);
+    ffmpeg
+        .current_dir(dir.path())
+        .args(["-hide_banner", "-nostdin", "-loglevel", "error", "-y"]);
+    Ok((dir, ffmpeg))
+}
+
+/// A transparent still of the same libass layer used in playback and export.
+/// The UI moves this texture without running a decoder for every mouse event.
+pub fn caption_layer(db: &Library, cue: &Cue, style: &Style) -> Result<image::RgbaImage> {
+    let still = Cue {
+        start: 0,
+        end: 1000,
+        text: cue.text.clone(),
+    };
+    let (_dir, mut cmd) = caption_renderer(db, &[still], style)?;
+    let out = checked(cmd.args([
+        "-f",
+        "lavfi",
+        "-i",
+        "color=black@0:s=1080x1920,format=bgra",
+        "-vf",
+        &format!("{ASS}:alpha=1,scale=540:960"),
+        "-frames:v",
+        "1",
+        "-pix_fmt",
+        "bgra",
+        "-f",
+        "rawvideo",
+        "pipe:1",
+    ]))?;
+    image::RgbaImage::from_raw(540, 960, out.stdout).context("Invalid caption layer")
 }
 
 pub fn duration(db: &Library, source: &Path) -> Result<u64> {
@@ -395,7 +437,7 @@ mod tests {
         assert!(text.contains("0:59:59.99,1:00:00.01"));
         assert!(text.contains("سلام\u{200f}\\N\u{200f}｛＼b۱｝ تست"));
         assert_eq!(text.matches("{\\").count(), 1);
-        assert!(text.contains("{\\pos(526,1440)}"));
+        assert!(text.contains("{\\pos(540,1440)}"));
     }
 
     #[test]
@@ -407,12 +449,14 @@ mod tests {
         };
         for (percent, y) in [(0, 288), (20, 384), (50, 960), (75, 1440), (100, 1632)] {
             let style = Style {
+                caption_x: percent,
                 caption_y: percent,
                 ..Style::default()
             };
+            let x = u32::from(percent.clamp(20, 80)) * 1080 / 100;
             let script = captions(std::slice::from_ref(&cue), &style);
             assert!(script.ends_with(&format!(
-                "{{\\pos(526,{y})}}\u{200f}من گرسنمه.\u{200f}\\N\u{200f}ساعت ۱۲:۳۴!\u{200f}\n"
+                "{{\\pos({x},{y})}}\u{200f}من گرسنمه.\u{200f}\\N\u{200f}ساعت ۱۲:۳۴!\u{200f}\n"
             )));
         }
         assert_eq!(
@@ -441,8 +485,9 @@ mod tests {
         )?;
         let end = duration(&db, &source)?;
         assert!(preview_at(&db, &source, None, &Style::default(), end)?.starts_with(b"\x89PNG"));
-        for caption_y in [15, 50, 75, 85] {
+        for (caption_x, caption_y) in [(35, 15), (50, 50), (50, 75), (65, 85)] {
             let style = Style {
+                caption_x,
                 caption_y,
                 ..Style::default()
             };
@@ -453,6 +498,9 @@ mod tests {
             };
             let frame =
                 image::load_from_memory(&preview(&db, &source, Some(&cue), &style)?)?.into_luma8();
+            let layer = caption_layer(&db, &cue, &style)?;
+            assert_eq!(layer.get_pixel(0, 0)[3], 0);
+            assert!(layer.pixels().any(|p| p[3] > 200));
             let mut columns = vec![0; frame.width() as usize];
             let mut ys = Vec::new();
             for (x, y, p) in frame.enumerate_pixels() {
@@ -461,6 +509,16 @@ mod tests {
                     ys.push(y as i32);
                 }
             }
+            let left = columns
+                .iter()
+                .position(|&n| n > 0)
+                .expect("visible caption");
+            let right = columns.iter().rposition(|&n| n > 0).unwrap();
+            let center = (left + right) / 2;
+            assert!(
+                center.abs_diff(usize::from(caption_x) * 540 / 100) < 12,
+                "unexpected horizontal centre {center}"
+            );
             let y = i32::from(caption_y) * 960 / 100;
             assert!(
                 !ys.is_empty() && ys.iter().all(|v| (v - y).abs() < 45),
@@ -530,6 +588,7 @@ mod tests {
             let style = Style {
                 crop,
                 yellow: crop,
+                caption_x: 50,
                 caption_y: if crop { 20 } else { 75 },
                 font: if crop {
                     "Vazirmatn".into()
@@ -550,7 +609,12 @@ mod tests {
             )?;
             assert_ne!(frame, bare, "Caption must change the rendered frame");
         }
-        export(&db, &video, &target, &cues, &Style::default())?;
+        let moved = Style {
+            caption_x: 35,
+            caption_y: 28,
+            ..Style::default()
+        };
+        export(&db, &video, &target, &cues, &moved)?;
         assert!(export(&db, &video, &target, &cues, &Style::default()).is_err());
         assert!(target.metadata()?.len() > 0);
         Ok(())

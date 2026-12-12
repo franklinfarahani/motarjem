@@ -1,7 +1,7 @@
 use super::*;
 
 impl Studio {
-    fn scale(&self) -> f32 {
+    pub(super) fn scale(&self) -> f32 {
         self.prefs.zoom as f32 / 100. * 1.125
     }
 
@@ -87,46 +87,6 @@ impl Studio {
                     .tooltip(self.tr("Zoom in", "بزرگ‌نمایی"))
                     .on_click(cx.listener(|s, _, w, cx| s.zoom(10, w, cx))),
             )
-    }
-
-    fn placement(&self, compact: bool, cx: &Context<Self>) -> Div {
-        let y = self.style.caption_y;
-        let mut row = h_flex()
-            .gap_1()
-            .when(self.prefs.fa, |v| v.flex_row_reverse());
-        for (id, label, at) in [
-            ("higher", "↑", y.saturating_sub(5).max(15)),
-            ("top", self.tr("Top", "بالا"), 20),
-            ("middle", self.tr("Middle", "وسط"), 50),
-            ("bottom", self.tr("Bottom", "پایین"), 75),
-            ("lower", "↓", (y + 5).min(85)),
-        ] {
-            let arrow = matches!(id, "higher" | "lower");
-            let tooltip = match id {
-                "higher" => self.tr("Move captions up", "زیرنویس بالاتر"),
-                "lower" => self.tr("Move captions down", "زیرنویس پایین‌تر"),
-                _ => label,
-            };
-            row = row.child(
-                self.pill(id, label, !arrow && at == y, cx)
-                    .small()
-                    .when(compact, |b| b.px(px(6.)))
-                    .tooltip(tooltip)
-                    .disabled(self.busy || (arrow && at == y))
-                    .on_click(cx.listener(move |s, _, _, cx| {
-                        s.style.caption_y = at;
-                        s.prefs.caption_y = at;
-                        s.persist();
-                        s.preview(cx);
-                    })),
-            );
-        }
-        row.child(
-            div()
-                .text_sm()
-                .text_color(rgb(SOFT))
-                .child(self.number(&format!("{y}%"))),
-        )
     }
 
     // GPUI 0.2.2 on Windows doesn't lay out RTL glyphs correctly. Cache the shaped labels.
@@ -276,95 +236,17 @@ impl Studio {
             })
     }
 
-    fn transport(&self, width: f32, cx: &Context<Self>) -> Div {
-        let frac = (self.position as f32 / self.duration.max(1) as f32).clamp(0., 1.);
-        let playing = self.playing.is_some();
-        v_flex()
-            .gap_2()
-            .w(px(width.max(345. * self.scale()).min(590.)))
-            .max_w_full()
-            .px(px(9.))
-            .child(
-                div()
-                    .id("seek")
-                    .track_scroll(&self.timeline)
-                    .cursor_pointer()
-                    .py_1()
-                    .child(
-                        div().h(px(6.)).w_full().rounded_full().bg(rgb(EDGE)).child(
-                            div()
-                                .h_full()
-                                .w(relative(frac))
-                                .rounded_full()
-                                .bg(rgb(LILAC)),
-                        ),
-                    )
-                    .on_click(cx.listener(|s, e: &ClickEvent, _, cx| {
-                        let bounds = s.timeline.bounds();
-                        let ratio = (f32::from(e.position().x - bounds.origin.x)
-                            / f32::from(bounds.size.width).max(1.))
-                        .clamp(0., 1.);
-                        s.seek((ratio * s.duration as f32) as u64, cx);
-                    })),
-            )
-            .child(
-                h_flex()
-                    .justify_between()
-                    .child(
-                        self.button(
-                            "play",
-                            if playing {
-                                self.tr("Pause", "مکث")
-                            } else {
-                                self.tr("Play", "پخش")
-                            },
-                            true,
-                        )
-                        .px(px(13.))
-                        .disabled(self.duration == 0 || self.busy)
-                        .on_click(cx.listener(|s, _, _, cx| s.play(cx))),
-                    )
-                    .child(
-                        div()
-                            .font_family("Segoe UI")
-                            .text_sm()
-                            .child(self.number(&format!(
-                                "{} / {}",
-                                clock(self.position),
-                                clock(self.duration)
-                            ))),
-                    )
-                    .child(
-                        self.button(
-                            "mute",
-                            if self.mute {
-                                self.tr("Unmute", "وصل صدا")
-                            } else {
-                                self.tr("Mute", "قطع صدا")
-                            },
-                            false,
-                        )
-                        .small()
-                        .px(px(10.))
-                        .on_click(cx.listener(|s, _, _, cx| {
-                            s.mute = !s.mute;
-                            if s.playing.is_some() {
-                                s.stop();
-                                s.play(cx)
-                            }
-                            cx.notify()
-                        })),
-                    ),
-            )
-    }
-
     fn screen(&self, window: &Window, cx: &Context<Self>) -> Div {
         let loaded = self.video.is_some();
         let compact = f32::from(window.viewport_size().width) < 830. * self.scale();
-        let height = (f32::from(window.viewport_size().height)
-            - self.scale() * if loaded { 316. } else { 216. })
-        .clamp(162., 820.)
-        .min(f32::from(window.viewport_size().width) * 0.64);
+        let reserved = if loaded {
+            160. * self.scale() + 185.
+        } else {
+            216. * self.scale()
+        };
+        let height = (f32::from(window.viewport_size().height) - reserved)
+            .clamp(108., 820.)
+            .min(f32::from(window.viewport_size().width) * 0.64);
         let width = height * 9. / 16.;
         let mut screen = div()
             .relative()
@@ -378,20 +260,7 @@ impl Studio {
             .items_center()
             .justify_center();
         if !loaded {
-            screen = screen.child(img(self.poster.clone()).size_full()).child(
-                div()
-                    .absolute()
-                    .top(relative(self.style.caption_y as f32 / 100. - 0.026))
-                    .w_full()
-                    .flex()
-                    .justify_center()
-                    .child(
-                        img(self.sample.clone())
-                            .w(px(width))
-                            .h(px(width * 67. / 720.))
-                            .object_fit(ObjectFit::Contain),
-                    ),
-            );
+            screen = screen.child(img(self.poster.clone()).size_full());
         } else if let Some(frame) = self.frame.clone() {
             screen = screen.child(img(frame).size_full());
         } else {
@@ -410,7 +279,7 @@ impl Studio {
             .gap_3()
             .when(compact, |v| v.gap(px(10.)))
             .bg(rgb(CANVAS))
-            .child(screen)
+            .child(self.caption_canvas(screen, width, height, cx))
             .when(!loaded, |v| {
                 v.child(self.text(
                     self.tr("Shorts preview  •  9:16", "پیش‌نمایش ویدیوی کوتاه  •  ۹:۱۶"),
@@ -419,62 +288,7 @@ impl Studio {
                     340.,
                 ))
             })
-            .when(loaded, |v| {
-                v.child(self.transport(width, cx))
-                    .child(
-                        h_flex()
-                            .gap_2()
-                            .child(
-                                self.pill("fit", self.tr("Fit", "کامل"), !self.style.crop, cx)
-                                    .small()
-                                    .when(compact, |b| b.px(px(10.)))
-                                    .disabled(self.busy)
-                                    .on_click(cx.listener(|s, _, _, cx| {
-                                        s.style.crop = false;
-                                        s.preview(cx)
-                                    })),
-                            )
-                            .child(
-                                self.pill("crop", self.tr("Fill", "برش"), self.style.crop, cx)
-                                    .small()
-                                    .when(compact, |b| b.px(px(10.)))
-                                    .disabled(self.busy)
-                                    .on_click(cx.listener(|s, _, _, cx| {
-                                        s.style.crop = true;
-                                        s.preview(cx)
-                                    })),
-                            )
-                            .child(div().w_px().h_4().bg(rgb(EDGE)).mx_1())
-                            .child(
-                                self.pill(
-                                    "white",
-                                    self.tr("White", "سفید"),
-                                    !self.style.yellow,
-                                    cx,
-                                )
-                                .small()
-                                .when(compact, |b| b.px(px(10.)))
-                                .disabled(self.busy)
-                                .on_click(cx.listener(
-                                    |s, _, _, cx| {
-                                        s.style.yellow = false;
-                                        s.preview(cx)
-                                    },
-                                )),
-                            )
-                            .child(
-                                self.pill("gold", self.tr("Gold", "طلایی"), self.style.yellow, cx)
-                                    .small()
-                                    .when(compact, |b| b.px(px(10.)))
-                                    .disabled(self.busy)
-                                    .on_click(cx.listener(|s, _, _, cx| {
-                                        s.style.yellow = true;
-                                        s.preview(cx)
-                                    })),
-                            ),
-                    )
-                    .child(self.placement(compact, cx))
-            })
+            .when(loaded, |v| v.child(self.inspector(cx)))
     }
 
     fn transcript(&self, cx: &Context<Self>) -> Div {
@@ -508,7 +322,6 @@ impl Studio {
                             .justify_between()
                             .child(
                                 div()
-                                    .font_family("Segoe UI")
                                     .text_size(px(13. * self.scale()))
                                     .text_color(rgb(if active { LILAC } else { SOFT }))
                                     .child(self.number(&format!(
@@ -792,12 +605,15 @@ impl Studio {
                     )
                 });
         }
-        foot.child(div().flex_1()).child(self.zoom_controls(cx))
+        foot.child(div().flex_1())
+            .child(self.zoom_controls(cx))
+            .when_some(self.update_button(cx), |v, b| v.child(b))
     }
 }
 
 impl Render for Studio {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        titlebar::install(window, (38. * self.scale()).max(36.));
         if window.focused(cx).is_none() {
             window.focus(&self.focus);
         }
@@ -807,7 +623,6 @@ impl Render for Studio {
             .size_full()
             .bg(rgb(CANVAS))
             .text_color(rgb(INK))
-            .font_family("Segoe UI")
             .text_size(px(15. * self.scale()))
             .on_drop(cx.listener(|s, files: &ExternalPaths, _, cx| {
                 if let Some(file) = files.paths().first() {
@@ -826,6 +641,16 @@ impl Render for Studio {
                 }
                 cx.stop_propagation();
             }))
+            .on_mouse_move(cx.listener(|s, e: &MouseMoveEvent, _, cx| s.drag_move(e, cx)))
+            .capture_any_mouse_up(cx.listener(|s, e: &MouseUpEvent, _, cx| {
+                if e.button == MouseButton::Left {
+                    s.end_drag(e.position, cx)
+                }
+            }))
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|s, e: &MouseUpEvent, _, cx| s.end_drag(e.position, cx)),
+            )
             .child(self.title_bar())
             .child(self.header(cx))
             .child(if self.tab == Tab::Studio {

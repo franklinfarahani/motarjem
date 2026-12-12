@@ -3679,7 +3679,7 @@ dependencies = [
 
 [[package]]
 name = "motarjem"
-version = "0.2.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "async-channel 2.5.0",
@@ -3690,7 +3690,9 @@ dependencies = [
  "image",
  "raw-window-handle",
  "rfd",
+ "ring",
  "rodio",
+ "semver",
  "serde",
  "serde_json",
  "sha2 0.10.9",

@@ -71,6 +71,7 @@ pub fn amount(n: u64) -> String {
 pub struct Settings {
     pub fa: bool,
     pub zoom: u16,
+    pub caption_x: u8,
     pub caption_y: u8,
     pub speech: String,
     pub translation: String,
@@ -83,6 +84,7 @@ impl Default for Settings {
         Self {
             fa: false,
             zoom: 100,
+            caption_x: 50,
             caption_y: 75,
             speech: "small".into(),
             translation: "madlad".into(),
@@ -111,6 +113,7 @@ impl Library {
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
         s.zoom = s.zoom.clamp(80, 150);
+        s.caption_x = s.caption_x.clamp(20, 80);
         s.caption_y = s.caption_y.clamp(15, 85);
         if !matches!(s.speech.as_str(), "small" | "base") {
             s.speech = "small".into();
@@ -276,10 +279,16 @@ pub struct Progress {
     pub cancel: AtomicBool,
 }
 
-fn download(spec: &FileSpec, dest: &Path, progress: &Progress, prior: u64) -> Result<()> {
+pub(crate) fn download(
+    spec: &FileSpec,
+    dest: &Path,
+    progress: &Progress,
+    prior: u64,
+) -> Result<()> {
     let curl = PathBuf::from(env::var_os("SystemRoot").context("Windows directory missing")?)
         .join("System32/curl.exe");
-    let mut child = Command::new(curl)
+    let mut command = Command::new(curl);
+    command
         .creation_flags(NO_CONSOLE)
         .args([
             "-q",
@@ -296,12 +305,22 @@ fn download(spec: &FileSpec, dest: &Path, progress: &Progress, prior: u64) -> Re
             "1024",
             "--speed-time",
             "60",
+            "--max-filesize",
+            &spec.size.to_string(),
             "-o",
         ])
         .arg(dest)
-        .arg(&spec.url)
-        .stderr(Stdio::piped())
-        .spawn()?;
+        .arg(&spec.url);
+    run_download(command, dest, progress, prior)
+}
+
+pub(crate) fn run_download(
+    mut command: Command,
+    dest: &Path,
+    progress: &Progress,
+    prior: u64,
+) -> Result<()> {
+    let mut child = command.stderr(Stdio::piped()).spawn()?;
     loop {
         if progress.cancel.load(Ordering::Relaxed) {
             let _ = child.kill();
@@ -325,7 +344,7 @@ fn download(spec: &FileSpec, dest: &Path, progress: &Progress, prior: u64) -> Re
     Ok(())
 }
 
-fn verify(spec: &FileSpec, path: &Path) -> Result<()> {
+pub(crate) fn verify(spec: &FileSpec, path: &Path) -> Result<()> {
     let mut f = File::open(path)?;
     ensure!(f.metadata()?.len() == spec.size, "File size mismatch");
     let mut h = Sha256::new();
@@ -379,14 +398,17 @@ mod tests {
         assert_eq!(db.needed(&p, "en"), ["python", "small", "madlad"]);
         p.fa = true;
         p.zoom = 130;
+        p.caption_x = 32;
         p.caption_y = 35;
         p.speech = "base".into();
         p.translation = "argos".into();
         db.save(&p)?;
         assert!(db.load().fa);
+        assert_eq!(db.load().caption_x, 32);
         assert_eq!((db.load().zoom, db.load().caption_y), (130, 35));
         let legacy: Settings = serde_json::from_str(r#"{"fa":true}"#)?;
         assert!(legacy.fa);
+        assert_eq!(legacy.caption_x, 50);
         assert_eq!((legacy.zoom, legacy.caption_y), (100, 75));
         assert_eq!(db.needed(&db.load(), "en"), ["python", "base", "argos"]);
         assert!(db.remove(NOTO).is_err());

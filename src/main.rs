@@ -3,7 +3,10 @@
 mod dialogs;
 mod downloads;
 mod editor;
+mod inspector;
 mod persian;
+mod titlebar;
+mod updates;
 mod view;
 use gpui::{prelude::FluentBuilder, *};
 use gpui_component::{
@@ -59,6 +62,7 @@ struct Studio {
     installed_only: bool,
     show_setup: bool,
     progress: Option<(Arc<Progress>, u64)>,
+    update: updates::State,
     video: Option<PathBuf>,
     language: usize,
     style: Style,
@@ -72,6 +76,10 @@ struct Studio {
     poster: Arc<Image>,
     sample: Arc<RenderImage>,
     frame: Option<Arc<RenderImage>>,
+    overlay: Option<inspector::Overlay>,
+    drag: Option<inspector::Drag>,
+    #[cfg(test)]
+    caption_handle: ScrollHandle,
     playing: Option<Task<()>>,
     position: u64,
     duration: u64,
@@ -131,6 +139,7 @@ impl Studio {
         Theme::global_mut(cx).font_size = px(18. * prefs.zoom as f32 / 100.);
         let style = Style {
             font: prefs.font.clone(),
+            caption_x: prefs.caption_x,
             caption_y: prefs.caption_y,
             ..Default::default()
         };
@@ -153,6 +162,7 @@ impl Studio {
             installed_only: false,
             show_setup: false,
             progress: None,
+            update: updates::State::Idle,
             video: None,
             language: 0,
             cues: vec![],
@@ -168,6 +178,10 @@ impl Studio {
             )),
             sample,
             frame: None,
+            overlay: None,
+            drag: None,
+            #[cfg(test)]
+            caption_handle: ScrollHandle::new(),
             playing: None,
             position: 0,
             duration: 0,
@@ -186,6 +200,9 @@ impl Studio {
             output: None,
         };
         s.ready();
+        if !cfg!(test) {
+            s.check_update(false, cx);
+        }
         if let Some(file) = std::env::args_os()
             .nth(1)
             .and_then(|p| std::path::absolute(p).ok())
@@ -279,6 +296,7 @@ impl Studio {
     }
     fn load_video(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         self.stop();
+        self.drag = None;
         self.tab = Tab::Studio;
         self.revision += 1;
         self.clear_frame(cx);
@@ -311,6 +329,9 @@ impl Studio {
         }
     }
     fn clear_frame(&mut self, cx: &mut Context<Self>) {
+        if let Some(overlay) = self.overlay.take() {
+            release_image(overlay.image, cx)
+        }
         if let Some(frame) = self.frame.take() {
             release_image(frame, cx)
         }
@@ -422,9 +443,7 @@ impl Studio {
         let db = self.db.clone();
         self.revision += 1;
         let rev = self.revision;
-        if self.draft.is_none() {
-            self.clear_frame(cx);
-        }
+
         let renderer = cx.svg_renderer();
         let duration = self.duration;
         cx.notify();
@@ -435,9 +454,13 @@ impl Studio {
                 duration
             };
             // Decode directly. GPUI's normal asset cache would retain every distinct still.
-            let bytes = media::preview_at(&db, &video, cue.as_ref(), &style, time)?;
+            let bytes = media::preview_at(&db, &video, None, &style, time)?;
+            let overlay = cue
+                .filter(|c| !c.text.trim().is_empty())
+                .map(|c| inspector::Overlay::render(&db, &c, &style))
+                .transpose()?;
             let frame = Image::from_bytes(ImageFormat::Png, bytes).to_image_data(renderer)?;
-            anyhow::Ok((frame, len))
+            anyhow::Ok((frame, len, overlay))
         });
         cx.spawn(async move |this, cx| {
             let result = task.await;
@@ -446,12 +469,16 @@ impl Studio {
                     return;
                 }
                 match result {
-                    Ok((frame, len)) => {
+                    Ok((frame, len, overlay)) => {
                         s.duration = len;
                         s.clear_frame(cx);
+                        s.overlay = overlay;
                         s.frame = Some(frame);
                     }
-                    Err(e) => s.fail(e),
+                    Err(e) => {
+                        s.clear_frame(cx);
+                        s.fail(e)
+                    }
                 }
                 cx.notify()
             })
@@ -597,42 +624,50 @@ impl Studio {
         .detach();
     }
 }
+fn init_ui(cx: &mut App) {
+    cx.text_system()
+        .add_fonts(vec![std::borrow::Cow::Borrowed(include_bytes!(
+            "../assets/Inter.ttf"
+        ))])
+        .expect("embedded Inter font");
+    gpui_component::init(cx);
+    Theme::change(ThemeMode::Dark, None, cx);
+    Theme::global_mut(cx).font_family = "Inter".into();
+}
+
 fn main() {
-    Application::new()
-        .with_assets(gpui_component_assets::Assets)
-        .run(|cx| {
-            gpui_component::init(cx);
-            Theme::change(ThemeMode::Dark, None, cx);
-            let theme = Theme::global_mut(cx);
-            theme.primary = rgb(LILAC).into();
-            theme.primary_foreground = rgb(CANVAS).into();
-            theme.primary_hover = rgb(0xd2c8ff).into();
-            theme.primary_active = rgb(0xaf99fb).into();
-            let bounds = Bounds::centered(None, size(px(1100.), px(780.)), cx);
-            cx.open_window(
-                WindowOptions {
-                    titlebar: Some(TitlebarOptions {
-                        title: Some("Motarjem".into()),
-                        ..gpui_component::TitleBar::title_bar_options()
-                    }),
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    window_min_size: Some(size(px(950.), px(620.))),
-                    ..Default::default()
-                },
-                |window, cx| {
-                    let view = cx.new(|cx| Studio::new(window, cx));
-                    cx.new(|cx| Root::new(view, window, cx))
-                },
-            )
-            .unwrap();
-            cx.on_window_closed(|cx| {
-                if cx.windows().is_empty() {
-                    cx.quit()
-                }
-            })
-            .detach();
-            cx.activate(true);
-        });
+    Application::new().with_assets(inspector::Assets).run(|cx| {
+        init_ui(cx);
+        let theme = Theme::global_mut(cx);
+        theme.primary = rgb(LILAC).into();
+        theme.primary_foreground = rgb(CANVAS).into();
+        theme.primary_hover = rgb(0xd2c8ff).into();
+        theme.primary_active = rgb(0xaf99fb).into();
+        let bounds = Bounds::centered(None, size(px(1100.), px(780.)), cx);
+        cx.open_window(
+            WindowOptions {
+                titlebar: Some(TitlebarOptions {
+                    title: Some("Motarjem".into()),
+                    ..gpui_component::TitleBar::title_bar_options()
+                }),
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                window_min_size: Some(size(px(950.), px(620.))),
+                ..Default::default()
+            },
+            |window, cx| {
+                let view = cx.new(|cx| Studio::new(window, cx));
+                cx.new(|cx| Root::new(view, window, cx))
+            },
+        )
+        .unwrap();
+        cx.on_window_closed(|cx| {
+            if cx.windows().is_empty() {
+                cx.quit()
+            }
+        })
+        .detach();
+        cx.activate(true);
+    });
 }
 
 #[::core::prelude::v1::test]
@@ -645,10 +680,9 @@ fn render_windows_studio() {
     let passed = std::sync::Arc::new(AtomicBool::new(false));
     let result = passed.clone();
     Application::new()
-        .with_assets(gpui_component_assets::Assets)
+        .with_assets(inspector::Assets)
         .run(move |cx| {
-            gpui_component::init(cx);
-            Theme::change(ThemeMode::Dark, None, cx);
+            init_ui(cx);
             let mut studio = None;
             let window = cx
                 .open_window(
@@ -807,7 +841,48 @@ fn render_windows_studio() {
             }
             AnyWindowHandle::from(window)
                 .update(cx, |_, w, cx| {
-                    studio.update(cx, |s, _| s.edited = true);
+                    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+                    use windows_sys::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
+                    // Post to the hidden test window so messages run after GPUI
+                    // releases its app borrow. No global pointer movement.
+                    studio.update(cx, |s, cx| {
+                        s.edited = true;
+                        s.video = None;
+                        s.style.caption_x = 50;
+                        s.style.caption_y = 75;
+                        s.prefs.caption_x = 50;
+                        s.prefs.caption_y = 75;
+                        cx.notify();
+                    });
+                    w.refresh();
+                    w.draw(cx).clear();
+                    let start = studio.read(cx).caption_handle.bounds().center();
+                    let end = start + point(px(20.), px(-35.));
+                    let RawWindowHandle::Win32(handle) =
+                        HasWindowHandle::window_handle(w).unwrap().as_raw()
+                    else {
+                        unreachable!()
+                    };
+                    for (msg, buttons, p) in [
+                        (WM_MOUSEMOVE, 0, start),
+                        (WM_LBUTTONDOWN, 1, start),
+                        (WM_MOUSEMOVE, 1, end),
+                        (WM_LBUTTONUP, 0, end),
+                    ] {
+                        let x = (f32::from(p.x) * w.scale_factor()).round() as isize;
+                        let y = (f32::from(p.y) * w.scale_factor()).round() as isize;
+                        unsafe {
+                            assert_ne!(
+                                PostMessageW(
+                                    handle.hwnd.get() as HWND,
+                                    msg,
+                                    buttons,
+                                    x | (y << 16)
+                                ),
+                                0
+                            );
+                        }
+                    }
                     dialogs::picker_test::cancel_close(w);
                 })
                 .unwrap();
@@ -827,6 +902,13 @@ fn render_windows_studio() {
                                     AnyWindowHandle::from(window)
                                         .update(app, |_, w, cx| {
                                             studio.update(cx, |s, cx| {
+                                                assert!(s.drag.is_none());
+                                                let saved = s.db.load();
+                                                assert!(
+                                                    saved.caption_x > 50 && saved.caption_y < 75,
+                                                    "caption drag did not persist"
+                                                );
+                                                s.video = Some("sample.mp4".into());
                                                 s.edited = false;
                                                 s.browse(w, cx);
                                             })

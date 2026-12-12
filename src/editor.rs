@@ -494,7 +494,6 @@ impl Studio {
                     .child(self.text(self.tr("Edit caption", "ویرایش زیرنویس"), 18., INK, 250.))
                     .child(
                         div()
-                            .font_family("Segoe UI")
                             .text_sm()
                             .text_color(rgb(SOFT))
                             .child(self.number(&format!(
