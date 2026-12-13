@@ -459,7 +459,7 @@ impl Studio {
         self.draft = Some((index, input));
         self.busy = true;
         self.status(Status(
-            "Leave empty to hide this caption.",
+            "Clear the text to hide this caption.",
             "برای پنهان کردن زیرنویس، متن را پاک کنید.",
         ));
         self.preview(cx);
@@ -496,8 +496,8 @@ impl Studio {
             self.refresh_line(i, cx);
             self.edited = true;
             self.status(Status(
-                "Caption updated. Export to save your changes.",
-                "زیرنویس ویرایش شد. برای ذخیره، خروجی بگیرید.",
+                "Caption updated. Export MP4 or save SRT to keep your edits.",
+                "زیرنویس ویرایش شد. برای حفظ تغییرات، فایل MP4 یا SRT ذخیره کنید.",
             ));
         } else if apply && moved {
             self.position_saved();
@@ -597,13 +597,13 @@ impl Studio {
                     .child(self.text(
                         if self.position_changed() {
                             self.tr(
-                                "Apply moves all captions.",
-                                "با اعمال، همهٔ زیرنویس‌ها جابه‌جا می‌شوند.",
+                                "Apply saves this position for all captions.",
+                                "با «اعمال»، این موقعیت برای همهٔ زیرنویس‌ها ذخیره می‌شود.",
                             )
                         } else {
                             self.tr(
-                                "Position affects all captions.",
-                                "موقعیت برای همهٔ زیرنویس‌هاست.",
+                                "Moving this caption moves them all.",
+                                "با جابه‌جایی این زیرنویس، همهٔ زیرنویس‌ها جابه‌جا می‌شوند.",
                             )
                         },
                         14.,

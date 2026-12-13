@@ -25,7 +25,7 @@ use motarjem::{
     media::{self, Cue, Style, clock},
     player,
 };
-use rfd::{FileDialog, MessageButtons, MessageDialog, MessageDialogResult};
+use rfd::{FileDialog, MessageDialog};
 use std::{
     cell::RefCell,
     collections::HashMap,
@@ -107,7 +107,7 @@ struct Studio {
     packs_scroll: ScrollHandle,
     timeline: ScrollHandle,
     revision: usize,
-    confirmation: MessageDialog,
+    window: AnyWindowHandle,
     busy: bool,
     status: Status,
     details: Option<String>,
@@ -178,7 +178,7 @@ impl Studio {
         let search = cx.new(|cx| InputState::new(window, cx));
         cx.subscribe(&search, |s, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
-                s.packs_scroll.scroll_to_top_of_item(0);
+                s.packs_scroll.set_offset(Default::default());
                 cx.notify()
             }
         })
@@ -231,10 +231,7 @@ impl Studio {
             packs_scroll: ScrollHandle::new(),
             timeline: ScrollHandle::new(),
             revision: 0,
-            confirmation: MessageDialog::new()
-                .set_parent(&dialogs::Parent(window))
-                .set_title("Motarjem")
-                .set_buttons(MessageButtons::OkCancel),
+            window: window.window_handle(),
             busy: false,
             status: Status("", ""),
             details: None,
@@ -262,8 +259,8 @@ impl Studio {
     }
     fn ready(&mut self) {
         self.status(Status(
-            "Ready • Processing stays on this PC",
-            "آماده • پردازش روی همین رایانه انجام می‌شود",
+            "Motarjem creates captions on this PC",
+            "زیرنویس‌ها روی همین رایانه ساخته می‌شوند",
         ))
     }
     fn status(&mut self, text: Status) {
@@ -290,32 +287,25 @@ impl Studio {
         }
         self.tr(self.status.0, self.status.1)
     }
-    fn fail(&mut self, e: anyhow::Error) {
+    fn fail(&mut self, e: anyhow::Error, fallback: Status) {
         self.status(match e.to_string().as_str() {
             "Empty caption layer" => Status(
                 "No visible text. Check the caption or font.",
                 "متن دیده نمی‌شود. زیرنویس یا قلم را بررسی کنید.",
             ),
             "No frame found at this caption time" => Status(
-                "No frame here. Try another time.",
-                "تصویری پیدا نشد. زمان دیگری را امتحان کنید.",
+                "No preview here. Try another point on the timeline.",
+                "این بخش نمایش داده نمی‌شود. نقطهٔ دیگری روی نوار پخش انتخاب کنید.",
             ),
             t if t.contains("No speech") => Status(
-                "No speech found. Check the language and audio.",
-                "گفتاری پیدا نشد. زبان و صدای ویدیو را بررسی کنید.",
-            ),
-            t if t.contains("filename") => Status(
-                "Choose a different file name.",
-                "نام دیگری برای ذخیرهٔ فایل انتخاب کنید.",
+                "No speech detected. Check the audio and spoken language.",
+                "گفتاری تشخیص داده نشد. صدا و زبان گفتار را بررسی کنید.",
             ),
             t if t.contains("caption text") => Status(
                 "Enter caption text before exporting.",
                 "برای خروجی گرفتن، متن زیرنویس را وارد کنید.",
             ),
-            _ => Status(
-                "Couldn’t finish. See details and retry.",
-                "عملیات ناموفق بود. جزئیات را بررسی کنید.",
-            ),
+            _ => fallback,
         });
         self.details = Some(format!("{e:#}"));
         self.error = true;
@@ -329,7 +319,13 @@ impl Studio {
 
     fn persist(&mut self) {
         if let Err(e) = self.db.save(&self.prefs) {
-            self.fail(e);
+            self.fail(
+                e,
+                Status(
+                    "Settings weren’t saved. Check Details and try again.",
+                    "تنظیمات ذخیره نشد. جزئیات را بررسی و دوباره تلاش کنید.",
+                ),
+            );
         }
     }
     fn browse(&mut self, window: &Window, cx: &mut Context<Self>) {
@@ -360,9 +356,10 @@ impl Studio {
         if self.edited {
             self.confirm(
                 self.tr(
-                    "Discard your edits and open another video?",
-                    "تغییرات حذف شوند و ویدیوی دیگری باز شود؟",
+                    "Open another video and discard unsaved caption edits?",
+                    "ویدیوی دیگری باز شود و تغییرات ذخیره‌نشدهٔ زیرنویس از دست برود؟",
                 ),
+                self.tr("Discard and open", "حذف تغییرات و باز کردن"),
                 cx,
                 move |s, cx| s.load_video(path, cx),
             );
@@ -393,8 +390,8 @@ impl Studio {
             self.preview(cx)
         } else {
             self.status(Status(
-                "Download FFmpeg to preview and export video.",
-                "برای پیش‌نمایش و خروجی ویدیو، ابزار ویدیو را دانلود کنید.",
+                "Motarjem couldn’t find the video tools.",
+                "مترجم ابزار پخش ویدیو را پیدا نکرد.",
             ));
             cx.notify();
         }
@@ -469,10 +466,10 @@ impl Studio {
                 let Ok(playing) = this.update(cx, |s, cx| {
                     match picture {
                         Ok(frame) => {
-                            if first && !s.mute && !frame.sound {
+                            if first && !s.mute && !frame.sound && s.source != Source::VideoOnly {
                                 s.status(Status(
-                                    "Playing without audio • Check the track or output device",
-                                    "پخش بی‌صدا • صدا یا دستگاه خروجی را بررسی کنید",
+                                    "No sound. Check the video and your speakers or headphones.",
+                                    "صدا پخش نمی‌شود. صدای ویدیو و بلندگو یا هدفون را بررسی کنید.",
                                 ));
                             }
                             first = false;
@@ -483,7 +480,13 @@ impl Studio {
                         }
                         Err(e) => {
                             s.stop();
-                            s.fail(e);
+                            s.fail(
+                                e,
+                                Status(
+                                    "Playback stopped. Try playing the video again.",
+                                    "پخش متوقف شد. ویدیو را دوباره پخش کنید.",
+                                ),
+                            );
                             cx.notify();
                             return false;
                         }
@@ -536,8 +539,8 @@ impl Studio {
                         } else {
                             s.source = Source::VideoOnly;
                             s.status(Status(
-                                "No audio track. Preview only.",
-                                "ویدیو صدا ندارد. فقط پیش‌نمایش در دسترس است.",
+                                "This video has no audio. You can still preview it.",
+                                "این ویدیو صدا ندارد، اما می‌توانید آن را پخش کنید.",
                             ));
                         }
                         s.preview(cx);
@@ -545,8 +548,8 @@ impl Studio {
                     Err(e) => {
                         s.source = Source::Unreadable;
                         s.status(Status(
-                            "Can’t read this video. Choose another file.",
-                            "ویدیو خوانده نشد. فایل دیگری انتخاب کنید.",
+                            "Video check failed. See Details.",
+                            "برای بررسی خطای ویدیو، «جزئیات» را ببینید.",
                         ));
                         s.details = Some(format!("{e:#}"));
                         s.error = true;
@@ -606,7 +609,13 @@ impl Studio {
                     }
                     Err(e) => {
                         s.clear_frame(cx);
-                        s.fail(e)
+                        s.fail(
+                            e,
+                            Status(
+                                "Preview failed. Try another point in the video.",
+                                "پیش‌نمایش آماده نشد. زمان دیگری را در ویدیو انتخاب کنید.",
+                            ),
+                        )
                     }
                 }
                 cx.notify()
@@ -632,9 +641,10 @@ impl Studio {
         if self.edited {
             self.confirm(
                 self.tr(
-                    "Replace your edited captions?",
-                    "زیرنویس‌های ویرایش‌شده جایگزین شوند؟",
+                    "Replace your captions? Unsaved edits will be lost.",
+                    "زیرنویس‌ها جایگزین شوند؟ تغییرات ذخیره‌نشده از دست می‌روند.",
                 ),
+                self.tr("Replace captions", "جایگزینی زیرنویس‌ها"),
                 cx,
                 move |s, cx| s.transcribe(video, lang, cx),
             );
@@ -646,7 +656,7 @@ impl Studio {
     fn transcribe(&mut self, video: PathBuf, lang: &'static str, cx: &mut Context<Self>) {
         self.busy = true;
         self.status(Status(
-            "Generating Farsi captions locally…",
+            "Creating Farsi captions on this PC…",
             "در حال ساخت زیرنویس فارسی روی رایانه…",
         ));
         let (db, prefs) = (self.db.clone(), self.prefs.clone());
@@ -667,12 +677,18 @@ impl Studio {
                         s.position = s.cues[0].start;
                         s.transcript_scroll.scroll_to(ListOffset::default());
                         s.status(Status(
-                            "Click a caption to jump to it. Double-click to edit.",
-                            "برای رفتن به زمان زیرنویس، روی آن کلیک کنید. برای ویرایش، دوبار کلیک کنید.",
+                            "Captions ready. Click a caption to jump to it. Double-click to edit.",
+                            "زیرنویس‌ها آماده‌اند. برای رفتن به هر زیرنویس کلیک کنید و برای ویرایش دوبار کلیک کنید.",
                         ));
                         s.preview(cx);
                     }
-                    Err(e) => s.fail(e),
+                    Err(e) => s.fail(
+                        e,
+                        Status(
+                            "Couldn’t generate captions. Check Details and try again.",
+                            "زیرنویس ساخته نشد. جزئیات را بررسی و دوباره تلاش کنید.",
+                        ),
+                    ),
                 }
                 cx.notify()
             })
@@ -732,7 +748,10 @@ impl Studio {
         self.status(if srt {
             Status("Saving subtitles…", "در حال ذخیرهٔ زیرنویس…")
         } else {
-            Status("Rendering 1080 × 1920 video…", "در حال ساخت ویدیوی عمودی…")
+            Status(
+                "Exporting vertical video (1080 × 1920)…",
+                "در حال ذخیرهٔ ویدیوی عمودی (۱۰۸۰ × ۱۹۲۰)…",
+            )
         });
         cx.notify();
         let task = cx.background_executor().spawn(async move {
@@ -750,21 +769,36 @@ impl Studio {
                 match result {
                     Ok(file) => {
                         s.edited = false;
-                        s.status(Status("Saved", "ذخیره شد"));
+                        s.status(if srt {
+                            Status("SRT subtitles saved", "فایل زیرنویس SRT ذخیره شد")
+                        } else {
+                            Status("MP4 video exported", "ویدیوی MP4 ذخیره شد")
+                        });
                         s.output = Some(file);
                     }
-                    Err(e)
-                        if e.downcast_ref::<std::io::Error>().is_some_and(|io| {
-                            io.kind() == std::io::ErrorKind::PermissionDenied
-                        }) =>
-                    {
-                        s.status(Status(
-                            "Can't save here. Choose another folder.",
-                            "ذخیره نشد. پوشهٔ دیگری انتخاب کنید.",
-                        ));
-                        s.error = true;
+                    Err(e) => {
+                        use std::io::{Error, ErrorKind};
+                        let kind = e.root_cause().downcast_ref::<Error>().map(Error::kind);
+                        let message = match kind {
+                            Some(ErrorKind::AlreadyExists) => Status(
+                                "File already exists. Choose a new name.",
+                                "فایلی با این نام وجود دارد. نام دیگری انتخاب کنید.",
+                            ),
+                            Some(ErrorKind::PermissionDenied) => Status(
+                                "Can’t save here. Choose another folder.",
+                                "ذخیره نشد. پوشهٔ دیگری انتخاب کنید.",
+                            ),
+                            _ if srt => Status(
+                                "Couldn’t save the SRT. Check Details and try again.",
+                                "فایل SRT ذخیره نشد. جزئیات را بررسی و دوباره تلاش کنید.",
+                            ),
+                            _ => Status(
+                                "MP4 export failed. Check Details and try again.",
+                                "ویدیوی MP4 ذخیره نشد. جزئیات را بررسی و دوباره تلاش کنید.",
+                            ),
+                        };
+                        s.fail(e, message);
                     }
-                    Err(e) => s.fail(e),
                 }
                 cx.notify();
             })

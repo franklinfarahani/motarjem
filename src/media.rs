@@ -398,10 +398,10 @@ pub fn export(
     cues: &[Cue],
     style: &Style,
 ) -> Result<()> {
-    ensure!(
-        !target.exists(),
-        "Choose a new filename. Existing files are protected."
-    );
+    if target.exists() {
+        return Err(std::io::Error::from(std::io::ErrorKind::AlreadyExists))
+            .context("Choose a new filename. Existing files are protected.");
+    }
     ensure!(
         cues.iter().any(|c| !c.text.trim().is_empty()),
         "Add caption text before exporting."
@@ -479,8 +479,7 @@ pub fn save_srt(path: &Path, cues: &[Cue]) -> Result<()> {
             persian_digits(&text)
         )?;
     }
-    temp.persist_noclobber(path)
-        .context("Choose a new filename for your subtitles")?;
+    temp.persist_noclobber(path).context("Could not save SRT")?;
     Ok(())
 }
 
@@ -618,7 +617,14 @@ mod tests {
             text: "سلام 123!\n \n\r\nخط دوم".into(),
         }];
         save_srt(&file, &cues)?;
-        assert!(save_srt(&file, &cues).is_err());
+        let err = save_srt(&file, &cues).unwrap_err();
+        assert_eq!(
+            err.root_cause()
+                .downcast_ref::<std::io::Error>()
+                .unwrap()
+                .kind(),
+            std::io::ErrorKind::AlreadyExists
+        );
         let empty = folder.path().join("empty.srt");
         assert!(save_srt(&empty, &[]).is_err());
         assert!(!empty.exists());

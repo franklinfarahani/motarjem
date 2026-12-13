@@ -24,7 +24,13 @@ impl Studio {
                     Ok(None) if manual && !s.busy => {
                         s.status(Status("Motarjem is up to date", "مترجم به‌روز است"))
                     }
-                    Err(e) if manual && !s.busy => s.fail(e),
+                    Err(e) if manual && !s.busy => s.fail(
+                        e,
+                        Status(
+                            "Couldn’t check for updates. Try again later.",
+                            "بررسی به‌روزرسانی انجام نشد. بعداً دوباره تلاش کنید.",
+                        ),
+                    ),
                     _ => {}
                 }
                 cx.notify();
@@ -83,27 +89,45 @@ impl Studio {
     fn restart_for_update(&mut self, cx: &mut Context<Self>) {
         if self.has_unsaved_edits(cx) {
             self.status(Status(
-                "Export your edits before restarting.",
-                "پیش از راه‌اندازی دوباره، از تغییرات خروجی بگیرید.",
+                "Export MP4 or save SRT before restarting.",
+                "پیش از اجرای دوباره، ویدیو یا فایل زیرنویس را ذخیره کنید.",
             ));
             cx.notify();
             return;
         }
-        let prompt = self.tr(
-            "Install the update and restart Motarjem? The current session will close.",
-            "به‌روزرسانی نصب و مترجم دوباره اجرا شود؟ جلسهٔ فعلی بسته می‌شود.",
-        );
-        self.confirm(prompt, cx, |s, cx| {
-            if let State::Ready(staged) = &s.update {
-                match staged.restart() {
-                    Ok(()) => cx.quit(),
-                    Err(e) => {
-                        s.update = State::Idle;
-                        s.fail(e)
+        let prompt = if self.video.is_some() {
+            self.tr(
+                "Install the update and restart Motarjem? This will close your video.",
+                "به‌روزرسانی نصب و مترجم دوباره اجرا شود؟ ویدیوی فعلی بسته می‌شود.",
+            )
+        } else {
+            self.tr(
+                "Install the update and restart Motarjem?",
+                "به‌روزرسانی نصب و مترجم دوباره اجرا شود؟",
+            )
+        };
+        self.confirm(
+            prompt,
+            self.tr("Install and restart", "نصب و اجرای دوباره"),
+            cx,
+            |s, cx| {
+                if let State::Ready(staged) = &s.update {
+                    match staged.restart() {
+                        Ok(()) => cx.quit(),
+                        Err(e) => {
+                            s.update = State::Idle;
+                            s.fail(
+                                e,
+                                Status(
+                                    "Couldn’t restart for the update. Check Details.",
+                                    "مترجم دوباره اجرا نشد. جزئیات را بررسی کنید.",
+                                ),
+                            );
+                        }
                     }
                 }
-            }
-        });
+            },
+        );
     }
 
     fn download_update(&mut self, feed: &Feed, release: Release, cx: &mut Context<Self>) {
@@ -123,14 +147,20 @@ impl Studio {
                     Ok(staged) => {
                         s.update = State::Ready(staged);
                         s.status(Status(
-                            "Update ready • Click the arrow to restart",
-                            "به‌روزرسانی آماده است • برای راه‌اندازی دوباره روی پیکان بزنید",
+                            "Update ready. Select the update arrow to install and restart.",
+                            "به‌روزرسانی آماده است. برای نصب، دکمهٔ به‌روزرسانی را بزنید.",
                         ));
                     }
                     Err(e) if e.to_string() == "Cancelled" => {
                         s.status(Status("Download cancelled", "دانلود لغو شد"))
                     }
-                    Err(e) => s.fail(e),
+                    Err(e) => s.fail(
+                        e,
+                        Status(
+                            "Couldn’t prepare the update. Try downloading it again.",
+                            "به‌روزرسانی آماده نشد. دوباره آن را دانلود کنید.",
+                        ),
+                    ),
                 }
                 cx.notify()
             });

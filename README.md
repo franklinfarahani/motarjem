@@ -37,7 +37,7 @@ Auto-detect prepares the general speech model and translator. When it detects Fa
 
 The inference tool downloads about 108 MB, including embedded CPython 3.12, faster-whisper 1.2.1 and CTranslate2 4.9.3. Models run locally on the CPU with INT8 computation and up to six inference threads. A separate worker exits after each generation. The app reuses FFmpeg and FFprobe on PATH when available. Otherwise download the Windows [FFmpeg essentials build](https://www.gyan.dev/ffmpeg/builds/) from Tools. FFmpeg must support libass and libx264.
 
-The app downloads only requested packages and dependencies. Downloads use Windows curl, with SHA-256 and size checks against embedded manifests. No media or transcript is sent to a service. After setup the selected workflow works offline. Files and preferences live under `%LOCALAPPDATA%\Motarjem\v2`. Remove downloaded items from their tab. **Use existing** copies matching pinned model files from a folder, or the Argos archive, after verification. For an old full bundle, use its models folder for Whisper Small and its models/persian folder for the specialist.
+The app downloads only requested packages and dependencies. Downloads use Windows curl, with SHA-256 and size checks against embedded manifests. No media or transcript is sent to a service. After setup the selected workflow works offline. Files and preferences live under `%LOCALAPPDATA%\Motarjem\v2`. Remove downloaded items from their tab. **Import folder** copies and verifies matching model files from a folder. For Argos, use **Import file** and choose the `.argosmodel` or `.zip` archive. For an old full bundle, use its models folder for Whisper Small and its models/persian folder for the specialist.
 
 ## Fonts and credits
 

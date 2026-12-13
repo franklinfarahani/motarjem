@@ -94,7 +94,12 @@ impl Studio {
         self.stop();
         let total = ids.iter().map(|id| size_of(id)).sum();
         let signal = self.start_progress(total, cx);
-        self.status(Status("Preparing local files…", "آماده‌سازی فایل‌ها…"));
+        let importing = existing.is_some();
+        self.status(if importing {
+            Status("Importing model…", "در حال وارد کردن مدل…")
+        } else {
+            Status("Downloading and installing…", "در حال دانلود و نصب…")
+        });
         let db = self.db.clone();
         let packages = ids.clone();
         let task = cx.background_executor().spawn(async move {
@@ -110,7 +115,11 @@ impl Studio {
                 s.progress = None;
                 match result {
                     Ok(()) => {
-                        s.status(Status("Download complete", "دانلود کامل شد"));
+                        s.status(if importing {
+                            Status("Model imported", "مدل وارد شد")
+                        } else {
+                            Status("Download complete", "دانلود کامل شد")
+                        });
                         if generate {
                             s.generate(cx);
                         } else if ids[0] == "video" {
@@ -120,10 +129,25 @@ impl Studio {
                             s.choose(&ids[0], cx);
                         }
                     }
-                    Err(e) if e.to_string() == "Cancelled" => {
-                        s.status(Status("Download cancelled", "دانلود لغو شد"))
-                    }
-                    Err(e) => s.fail(e),
+                    Err(e) if e.to_string() == "Cancelled" => s.status(if importing {
+                        Status("Import cancelled", "ورود مدل لغو شد")
+                    } else {
+                        Status("Download cancelled", "دانلود لغو شد")
+                    }),
+                    Err(e) => s.fail(
+                        e,
+                        if importing {
+                            Status(
+                                "Import failed. Check the model files or download the model.",
+                                "مدل وارد نشد. فایل‌ها را بررسی یا مدل را دانلود کنید.",
+                            )
+                        } else {
+                            Status(
+                                "Installation failed. Check Details and try again.",
+                                "نصب انجام نشد. جزئیات را بررسی و دوباره تلاش کنید.",
+                            )
+                        },
+                    ),
                 }
                 cx.notify()
             })
@@ -160,22 +184,27 @@ impl Studio {
     }
 
     fn remove_pack(&mut self, id: &'static str, cx: &mut Context<Self>) {
-        self.confirm(
-            format!(
-                "{} {id}?",
-                self.tr(
-                    "Remove the downloaded files for",
-                    "فایل‌های دانلودشده حذف شوند؟"
-                )
-            ),
-            cx,
-            move |s, cx| s.remove_confirmed(id, cx),
-        );
+        let (name, _, _) = self.pack_info(id);
+        let prompt = if self.prefs.fa {
+            format!("فایل‌های «{name}» از پوشهٔ مترجم حذف شوند؟")
+        } else {
+            format!("Remove Motarjem’s copy of {name} from this PC?")
+        };
+        self.confirm(prompt, self.tr("Remove", "حذف"), cx, move |s, cx| {
+            s.remove_confirmed(id, cx)
+        });
     }
     fn remove_confirmed(&mut self, id: &str, cx: &mut Context<Self>) {
         match self.db.remove(id) {
-            Err(e) => self.fail(e),
+            Err(e) => self.fail(
+                e,
+                Status(
+                    "Couldn’t remove the files. Check Details and try again.",
+                    "فایل‌ها حذف نشدند. جزئیات را بررسی و دوباره تلاش کنید.",
+                ),
+            ),
             Ok(()) => {
+                self.status(Status("Files removed", "فایل‌ها حذف شدند"));
                 if self.selected_pack(id) {
                     match id {
                         "base" | "small" => {
@@ -191,7 +220,6 @@ impl Studio {
                     }
                     self.persist();
                 }
-                self.status(Status("Download removed", "فایل‌های دانلودشده حذف شدند"));
             }
         }
         cx.notify()
@@ -203,7 +231,7 @@ impl Studio {
             self.ready();
         }
         self.tab = tab;
-        self.packs_scroll.scroll_to_top_of_item(0);
+        self.packs_scroll.set_offset(Default::default());
         self.installed_only = false;
         self.search
             .update(cx, |state, cx| state.set_value("", window, cx));
@@ -246,8 +274,8 @@ impl Studio {
             "python" => (
                 "CTranslate2",
                 self.tr(
-                    "Required for speech and translation • Includes Python",
-                    "موتور تشخیص گفتار و ترجمه همراه با پایتون",
+                    "Creates and translates captions on this PC. Includes Python.",
+                    "برای ساخت و ترجمهٔ زیرنویس روی همین رایانه، همراه با پایتون",
                 ),
                 false,
             ),
@@ -262,7 +290,7 @@ impl Studio {
             name => {
                 let fallback = FONTS.iter().any(|f| f.name == name && f.fallback);
                 let desc = if name == NOTO {
-                    self.tr("Interface font", "قلم رابط کاربری")
+                    self.tr("Also used in the app", "قلم برنامه")
                 } else if fallback {
                     self.tr(
                         "Words containing چ use Noto Sans Arabic",
@@ -397,7 +425,11 @@ impl Studio {
                 actions = actions.child(
                     self.button(
                         SharedString::from(format!("local-{id}")),
-                        self.tr("Use existing", "فایل محلی"),
+                        if id == "argos" {
+                            self.tr("Import file", "انتخاب فایل")
+                        } else {
+                            self.tr("Import folder", "انتخاب پوشه")
+                        },
                         false,
                         self.busy,
                     )
@@ -405,9 +437,14 @@ impl Studio {
                     .small()
                     .describe(name)
                     .on_click(cx.listener(move |s, _, w, cx| {
-                        let pick = FileDialog::new()
-                            .set_parent(&dialogs::Parent(w))
-                            .set_title(id);
+                        let pick = FileDialog::new().set_parent(&dialogs::Parent(w)).set_title(
+                            match (s.prefs.fa, id == "argos") {
+                                (false, true) => format!("Choose the {name} model file"),
+                                (false, false) => format!("Choose the folder containing {name}"),
+                                (true, true) => format!("فایل مدل «{name}» را انتخاب کنید"),
+                                (true, false) => format!("پوشهٔ حاوی مدل «{name}» را انتخاب کنید"),
+                            },
+                        );
                         s.dialog(
                             cx,
                             move || {
@@ -513,7 +550,7 @@ impl Studio {
             Tab::Models => MODELS.to_vec(),
             _ => TOOLS.to_vec(),
         };
-        let speech_heading = self.tr("Speech recognition", "تشخیص گفتار");
+        let speech_heading = self.tr("Speech to text", "گفتار به متن");
         let translation_heading = self.tr("Translation to Farsi", "ترجمه به فارسی");
         ids.retain(|&id| {
             let (name, description, _) = self.pack_info(id);
@@ -522,11 +559,14 @@ impl Studio {
             } else {
                 speech_heading
             };
-            (!self.installed_only || self.db.ready(id))
-                && (name.to_lowercase().contains(&query)
-                    || description.to_lowercase().contains(&query)
-                    || (self.tab == Tab::Models && heading.to_lowercase().contains(&query)))
+            name.to_lowercase().contains(&query)
+                || description.to_lowercase().contains(&query)
+                || (self.tab == Tab::Models && heading.to_lowercase().contains(&query))
         });
+        let has_matches = !ids.is_empty();
+        if self.installed_only {
+            ids.retain(|id| self.db.ready(id));
+        }
         let mut list = v_flex()
             .id("packs")
             .track_scroll(&self.packs_scroll)
@@ -538,26 +578,36 @@ impl Studio {
             .border_color(rgb(colors().edge))
             .bg(rgb(colors().panel));
         if ids.is_empty() {
+            let message = if !has_matches {
+                self.tr(
+                    "No matches. Try a different search.",
+                    "نتیجه‌ای پیدا نشد. عبارت دیگری جستجو کنید.",
+                )
+            } else if query.is_empty() {
+                self.tr(
+                    "Nothing installed here yet. Turn off “Installed only” to see downloads.",
+                    "هنوز چیزی در این بخش نصب نشده است. برای دیدن گزینه‌ها، «فقط نصب‌شده‌ها» را خاموش کنید.",
+                )
+            } else {
+                self.tr(
+                    "No installed items match. Turn off “Installed only” to see results.",
+                    "نتایج جستجو نصب نشده‌اند. برای دیدن آن‌ها، «فقط نصب‌شده‌ها» را خاموش کنید.",
+                )
+            };
             list = list.child(
                 h_flex()
                     .p_5()
                     .when(self.prefs.fa, |v| v.justify_end())
-                    .child(self.text(
-                        if self.installed_only {
-                            self.tr(
-                                "Turn off Installed only to see all matches.",
-                                "برای دیدن همهٔ نتایج، «فقط نصب‌شده‌ها» را خاموش کنید.",
+                    .child(
+                        self.access
+                            .expose(
+                                "empty-downloads",
+                                accesskit::Role::Status,
+                                message,
+                                self.text(message, 15., colors().soft, 650.),
                             )
-                        } else {
-                            self.tr(
-                                "No matches. Try a different search.",
-                                "نتیجه‌ای پیدا نشد. عبارت دیگری جستجو کنید.",
-                            )
-                        },
-                        15.,
-                        colors().soft,
-                        650.,
-                    )),
+                            .live(false),
+                    ),
             )
         }
         let lang = LANGUAGES[self.language].0;
@@ -624,25 +674,25 @@ impl Studio {
         let help = match self.tab {
             Tab::Models => match lang {
                 "fa" => self.tr(
-                    "Farsi speech needs only a speech model. You can skip translators.",
-                    "برای گفتار فارسی فقط مدل گفتار لازم است و نیازی به مترجم ندارید.",
+                    "Choose a model to turn Farsi speech into captions. You can skip the translators.",
+                    "برای تبدیل گفتار فارسی به زیرنویس، یک مدل انتخاب کنید. نیازی به ترجمه نیست.",
                 ),
                 "en" => self.tr(
-                    "English speech needs a speech model and a translator.",
-                    "برای گفتار انگلیسی یک مدل گفتار و یک مترجم لازم است.",
+                    "One model turns English speech into text. A second translates it into Farsi.",
+                    "یک مدل گفتار انگلیسی را به متن تبدیل می‌کند و مدل دیگر متن را به فارسی ترجمه می‌کند.",
                 ),
                 _ => self.tr(
-                    "Auto-detect needs a speech model and a translator. For Farsi audio, select Farsi in the editor.",
-                    "تشخیص خودکار به مدل گفتار و مترجم نیاز دارد. برای گفتار فارسی، در ویرایشگر «فارسی» را انتخاب کنید.",
+                    "Auto-detect identifies the language. A translator turns speech in other languages into Farsi.",
+                    "در حالت تشخیص خودکار، مترجم زبان گفتار را تشخیص می‌دهد و در صورت نیاز آن را به فارسی ترجمه می‌کند.",
                 ),
             },
             Tab::Fonts => self.tr(
-                "Choose a caption font. Preview and export use the same font.",
-                "قلم زیرنویس را انتخاب کنید. پیش‌نمایش و خروجی از همین قلم استفاده می‌کنند.",
+                "Choose the caption font for the preview and exported video.",
+                "قلم زیرنویس را برای پیش‌نمایش و خروجی ویدیو انتخاب کنید.",
             ),
             _ => self.tr(
-                "Tools run locally. Installed video tools on your PC are reused.",
-                "ابزارها روی رایانه اجرا می‌شوند. ابزارهای ویدیویی نصب‌شده دوباره دانلود نمی‌شوند.",
+                "Motarjem runs these tools on your PC and uses FFmpeg if it’s already installed.",
+                "این ابزارها روی رایانهٔ شما اجرا می‌شوند. اگر FFmpeg از قبل نصب باشد، مترجم از همان استفاده می‌کند.",
             ),
         };
         let mut tabs = h_flex()
@@ -703,7 +753,7 @@ impl Studio {
                 )
                 .on_click(cx.listener(|s, _, _, cx| {
                     s.installed_only = !s.installed_only;
-                    s.packs_scroll.scroll_to_top_of_item(0);
+                    s.packs_scroll.set_offset(Default::default());
                     cx.notify();
                 })),
             );
@@ -724,12 +774,29 @@ impl Studio {
                         s.persist();
                         cx.notify();
                     }));
-                v.child(h_flex().gap_3().when(self.prefs.fa, |v| v.flex_row_reverse())
-                    .child(specialist)
-                    .child(self.text(self.tr(
-                        "Used for Farsi. Auto-detect uses it when installed.",
-                        "برای گفتار فارسی استفاده می‌شود. در حالت خودکار باید از قبل نصب شده باشد."
-                    ), 14., colors().soft, 620.)))
+                let hint = if self.prefs.specialist {
+                    self.tr(
+                        "When Auto-detect finds Farsi, it uses your Farsi model if installed.",
+                        "اگر مدل فارسی را نصب کرده باشید، مترجم هنگام تشخیص گفتار فارسی از آن استفاده می‌کند.",
+                    )
+                } else {
+                    self.tr(
+                        "The multilingual model handles Farsi too.",
+                        "برای گفتار فارسی هم از مدل چندزبانه استفاده می‌شود.",
+                    )
+                };
+                v.child(
+                    h_flex()
+                        .gap_3()
+                        .when(self.prefs.fa, |v| v.flex_row_reverse())
+                        .child(specialist)
+                        .child(self.access.expose(
+                            "specialist-hint",
+                            accesskit::Role::Label,
+                            hint,
+                            self.text(hint, 14., colors().soft, 620.),
+                        )),
+                )
             })
     }
 }

@@ -39,7 +39,13 @@ impl Studio {
                 let _ = tx.send_blocking(show());
             });
         if let Err(e) = thread {
-            self.fail(e.into());
+            self.fail(
+                e.into(),
+                Status(
+                    "Couldn’t open the dialog. Try again.",
+                    "پنجره باز نشد. دوباره تلاش کنید.",
+                ),
+            );
             cx.notify();
             return;
         }
@@ -51,10 +57,13 @@ impl Studio {
                 s.busy = false;
                 match result {
                     Ok(value) => finish(s, value, cx),
-                    Err(_) => s.fail(anyhow::anyhow!(s.tr(
-                        "The dialog closed unexpectedly.",
-                        "پنجره به‌طور غیرمنتظره بسته شد."
-                    ))),
+                    Err(e) => s.fail(
+                        e.into(),
+                        Status(
+                            "The dialog closed unexpectedly. Try again.",
+                            "پنجره ناگهان بسته شد. دوباره تلاش کنید.",
+                        ),
+                    ),
                 }
                 cx.notify();
             })
@@ -66,19 +75,43 @@ impl Studio {
     pub(super) fn confirm(
         &mut self,
         message: impl Into<String>,
+        action: &'static str,
         cx: &mut Context<Self>,
         accept: impl FnOnce(&mut Self, &mut Context<Self>) + 'static,
     ) {
-        let prompt = self.confirmation.clone().set_description(message);
-        self.dialog(
-            cx,
-            move || prompt.show(),
-            move |s, result, cx| {
-                if result == MessageDialogResult::Ok {
-                    accept(s, cx)
+        if self.busy {
+            return;
+        }
+        self.stop();
+        self.busy = true;
+        cx.notify();
+        let window = self.window;
+        let message = message.into();
+        let cancel = self.tr("Cancel", "لغو");
+        // A download can finish outside a window event. Prompt on the owning window.
+        cx.spawn(async move |this, cx| {
+            let answer = window.update(cx, |_, window, cx| {
+                window.prompt(
+                    PromptLevel::Warning,
+                    &message,
+                    None,
+                    &[PromptButton::cancel(cancel), PromptButton::new(action)],
+                    cx,
+                )
+            });
+            let confirmed = match answer {
+                Ok(answer) => answer.await == Ok(1),
+                Err(_) => false,
+            };
+            let _ = this.update(cx, |s, cx| {
+                s.busy = false;
+                if confirmed {
+                    accept(s, cx);
                 }
-            },
-        );
+                cx.notify();
+            });
+        })
+        .detach();
     }
 }
 

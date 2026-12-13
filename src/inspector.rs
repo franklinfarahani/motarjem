@@ -139,13 +139,13 @@ impl Studio {
                 .is_some_and(|e| e.kind() == std::io::ErrorKind::StorageFull);
             self.status(if full {
                 Status(
-                    "Free up disk space and retry.",
-                    "فضای دیسک را آزاد و دوباره تلاش کنید.",
+                    "Position not saved. Free up space on this PC and try again.",
+                    "موقعیت ذخیره نشد. کمی فضا روی رایانه خالی کنید و دوباره تلاش کنید.",
                 )
             } else {
                 Status(
-                    "Position not saved. Check write access.",
-                    "موقعیت ذخیره نشد. دسترسی نوشتن را بررسی کنید.",
+                    "Position not saved. Check that Motarjem can save settings.",
+                    "موقعیت ذخیره نشد. بررسی کنید که مترجم اجازهٔ ذخیرهٔ تنظیمات را دارد.",
                 )
             });
             self.error = true;
@@ -551,12 +551,18 @@ impl Studio {
         for (id, tip, crop) in [
             (
                 "fit.svg",
-                self.tr("Fit • Blurred background", "کامل با پس‌زمینهٔ محو"),
+                self.tr(
+                    "Fit • Show the whole video with a blurred background",
+                    "نمایش کامل ویدیو با پس‌زمینهٔ محو",
+                ),
                 false,
             ),
             (
                 "fill.svg",
-                self.tr("Fill • Center crop", "برش از وسط"),
+                self.tr(
+                    "Fill • Crop the edges to fill the frame",
+                    "پر کردن قاب با برش لبه‌های ویدیو",
+                ),
                 true,
             ),
         ] {

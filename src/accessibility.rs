@@ -205,8 +205,8 @@ impl Accessible {
         node.set_max_numeric_value(s.duration as f64 / 1000.);
         node.set_numeric_value_step(1.);
         node.set_description(s.tr(
-            "Arrows seek one second. Page Up and Page Down jump between captions.",
-            "کلیدهای جهت یک ثانیه و Page Up و Page Down یک زیرنویس جابه‌جا می‌شوند.",
+            "Use the arrow keys to move one second at a time. Page Up and Page Down jump between captions.",
+            "با کلیدهای جهت، یک ثانیه جلو یا عقب بروید. با Page Up و Page Down بین زیرنویس‌ها جابه‌جا شوید.",
         ));
         if s.busy || s.duration == 0 {
             node.set_disabled();
@@ -378,6 +378,7 @@ pub struct Control {
     id: ElementId,
     bridge: Bridge,
     label: String,
+    description: Option<SharedString>,
     disabled: bool,
     selected: Option<bool>,
     invoke: Option<Handler>,
@@ -390,6 +391,7 @@ impl Control {
             id,
             bridge: bridge.clone(),
             label: String::new(),
+            description: None,
             disabled: false,
             selected: None,
             invoke: None,
@@ -430,6 +432,8 @@ impl Control {
         let value = value.into();
         if self.label.is_empty() {
             self.label = value.to_string();
+        } else if self.label != value.as_ref() {
+            self.description = Some(value.clone());
         }
         self.button = self.button.tooltip(value);
         self
@@ -505,6 +509,9 @@ impl RenderOnce for Control {
             &self.label,
             self.button.render(window, cx),
         );
+        if let Some(description) = self.description {
+            accessible.node().set_description(description.to_string());
+        }
         if let Some(selected) = self.selected {
             accessible.node().set_toggled(if selected {
                 accesskit::Toggled::True

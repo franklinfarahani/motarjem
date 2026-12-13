@@ -75,11 +75,13 @@ function Test-Setup {
     $window = [AutomationElement]::FromHandle($h)
     $packages = $window.FindAll([TreeScope]::Descendants, [Condition]::TrueCondition) |
         ForEach-Object { $_.Current.Name }
-    foreach ($role in 'Engine', 'Speech', 'Translation') {
+    foreach ($role in 'Caption tool', 'Speech to text', 'Translation') {
         if (!($packages -like "* • $role • *")) { throw "Missing download role $role" }
     }
+    Toggle-Control 'English'
+    $null = Wait-Control 'Motarjem translates English speech into Farsi captions.'
     Toggle-Control 'Farsi'
-    $null = Wait-Control 'Farsi speech needs no translation model.'
+    $null = Wait-Control 'No translation needed for Farsi speech.'
     $packages = $window.FindAll([TreeScope]::Descendants, [Condition]::TrueCondition)
     if ($packages | Where-Object { $_.Current.Name -like '* • Translation • *' }) {
         throw 'Farsi speech still lists a translator'
@@ -130,6 +132,7 @@ function Test-Studio([string]$Video, [switch]$Invalid) {
             $null = Wait-Control 'Details'
             Invoke-Control 'فارسی'
             $null = Wait-Control 'انتخاب ویدیوی دیگر'
+            $null = Wait-Control 'ویدیو باز نشد. بررسی کنید که روی این رایانه پخش می‌شود.'
             $null = Wait-Control 'جزئیات'
             Invoke-Control 'English'
             $null = Wait-Control 'Details'
@@ -164,8 +167,25 @@ function Test-Studio([string]$Video, [switch]$Invalid) {
                 Test-Setup
             }
         } else {
+            $null = Wait-Control 'Add Farsi captions'
             Invoke-Control 'Downloads'
-            $null = Wait-Control 'Models'
+            $filter = Wait-Control 'Installed only'
+            $heading = Wait-Control 'Speech to text'
+            if ($heading.Current.BoundingRectangle.Top -lt $filter.Current.BoundingRectangle.Bottom) {
+                throw 'Downloads opened scrolled past the first heading'
+            }
+            $null = Wait-Control 'Import folder • Whisper Small'
+            $null = Wait-Control 'Import file • Argos EN → FA'
+            Toggle-Control 'Installed only'
+            $null = Wait-Control 'Nothing installed here yet. Turn off “Installed only” to see downloads.'
+            $search = (Wait-Control 'Search downloads').GetCurrentPattern([ValuePattern]::Pattern)
+            $search.SetValue('Whisper')
+            $null = Wait-Control 'No installed items match. Turn off “Installed only” to see results.'
+            $search.SetValue('no-such-model')
+            $null = Wait-Control 'No matches. Try a different search.'
+            Invoke-Control 'فارسی'
+            $null = Wait-Control 'نتیجه‌ای پیدا نشد. عبارت دیگری جستجو کنید.'
+            Invoke-Control 'English'
             Toggle-Control 'Fonts'
             $null = Wait-Control 'Installed fonts'
             $null = Wait-Control 'Available fonts'

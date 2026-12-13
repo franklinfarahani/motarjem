@@ -181,7 +181,8 @@ impl Studio {
         let rtl = text.chars().any(|c| ('\u{0600}'..='\u{06ff}').contains(&c));
         let localized;
         let text = if self.prefs.fa && text.contains(|c: char| c.is_ascii_digit()) {
-            localized = media::persian_digits(text);
+            // Preserve the file format name in mixed Farsi and Latin labels.
+            localized = media::persian_digits(text).replace("MP۴", "MP4");
             &localized
         } else {
             text
@@ -231,7 +232,8 @@ impl Studio {
             .when(disabled, |b| b.text_color(rgb(color)))
             .when(self.prefs.zoom >= 120, |b| b.compact());
         if text.chars().any(|c| ('\u{600}'..='\u{6ff}').contains(&c)) {
-            button.child(self.text(text, 14., color, 360.))
+            // Leave room for the full download size on Farsi buttons at 150% zoom.
+            button.child(self.text(text, 14., color, 420.))
         } else {
             button.label(text.to_owned())
         }
@@ -418,10 +420,14 @@ impl Studio {
                 v.child(
                     self.button(
                         "export",
-                        self.tr("Export MP4", "خروجی ویدیو"),
+                        self.tr("Export MP4", "خروجی MP4"),
                         true,
                         self.busy,
                     )
+                    .tooltip(self.tr(
+                        "Save a vertical video with captions that can’t be turned off.",
+                        "ذخیرهٔ ویدیوی عمودی با زیرنویس چسبیده",
+                    ))
                     .on_click(cx.listener(|s, _, w, cx| s.save(false, w, cx))),
                 )
             })
@@ -568,11 +574,7 @@ impl Studio {
             .child(stage)
             .when(!loaded, |v| {
                 v.child(self.text(
-                    if needs_tools {
-                        self.tr("Sample • 9:16", "نمونه • ۹:۱۶")
-                    } else {
-                        self.tr("Shorts preview  •  9:16", "پیش‌نمایش ویدیوی کوتاه  •  ۹:۱۶")
-                    },
+                    self.tr("Sample video • 9:16", "نمونهٔ ویدیو • ۹:۱۶"),
                     14.,
                     colors().soft,
                     340.,
@@ -729,7 +731,7 @@ impl Studio {
                 h_flex()
                     .gap(px(8.))
                     .when(self.prefs.fa, |v| v.flex_row_reverse())
-                    .child(self.text(self.tr("Transcript", "زیرنویس‌ها"), 17., colors().ink, 180.))
+                    .child(self.text(self.tr("Captions", "زیرنویس‌ها"), 17., colors().ink, 180.))
                     .child(
                         div()
                             .text_color(rgb(colors().soft))
@@ -741,6 +743,10 @@ impl Studio {
                         self.button("srt", self.tr("Save SRT", "ذخیرهٔ SRT"), false, self.busy)
                             .small()
                             .outline()
+                            .tooltip(self.tr(
+                                "Save only the caption text and timing in a separate file.",
+                                "ذخیرهٔ متن و زمان نمایش زیرنویس‌ها در فایلی جداگانه",
+                            ))
                             .on_click(cx.listener(|s, _, w, cx| s.save(true, w, cx))),
                     ),
             )
@@ -779,9 +785,9 @@ impl Studio {
         for id in missing {
             let (name, _, _) = self.pack_info(id);
             let role = match id.as_str() {
-                "python" => self.tr("Engine", "موتور پردازش"),
+                "python" => self.tr("Caption tool", "ابزار زیرنویس"),
                 _ if Self::is_translator(id) => self.tr("Translation", "ترجمه"),
-                _ => self.tr("Speech", "گفتار"),
+                _ => self.tr("Speech to text", "گفتار به متن"),
             };
             let size = amount(size_of(id));
             let label = format!("{name} • {role} • {}", self.number(&size));
@@ -812,10 +818,10 @@ impl Studio {
         let opening = self.video.is_none();
         let (title, intro, action) = if opening {
             (
-                self.tr("Caption your Short", "زیرنویس ویدیوهای کوتاه"),
+                self.tr("Add Farsi captions", "ساخت زیرنویس فارسی"),
                 self.tr(
-                    "Open a video or drop it here. Review the Farsi captions as it plays, then export a vertical MP4.",
-                    "ویدیو را باز کنید یا اینجا رها کنید. زیرنویس فارسی را هنگام پخش بررسی کنید و خروجی عمودی بگیرید.",
+                    "Open a video or drop it here. Export a vertical MP4 with captions or save a separate subtitle file (SRT).",
+                    "ویدیو را باز کنید یا اینجا رها کنید. ویدیوی عمودی با زیرنویس (MP4) یا فایل جداگانهٔ زیرنویس (SRT) ذخیره کنید.",
                 ),
                 self.tr("Open video", "باز کردن ویدیو").to_owned(),
             )
@@ -823,12 +829,12 @@ impl Studio {
             (
                 self.tr("Set up video playback", "راه‌اندازی پخش ویدیو"),
                 self.tr(
-                    "Motarjem needs FFmpeg to preview and export video. Next, choose the spoken language.",
-                    "برای پخش و خروجی ویدیو، FFmpeg را دانلود کنید. سپس زبان گفتار را انتخاب کنید.",
+                    "Download FFmpeg to preview your video and export it with captions.",
+                    "برای پیش‌نمایش و ذخیرهٔ ویدیو با زیرنویس، FFmpeg را دانلود کنید.",
                 ),
                 format!(
                     "{}  •  {}",
-                    self.tr("Download FFmpeg", "دانلود ابزار ویدیو"),
+                    self.tr("Download FFmpeg", "دانلود FFmpeg"),
                     self.inline_size(&amount(size_of("video"))),
                 ),
             )
@@ -837,13 +843,23 @@ impl Studio {
             v_flex()
                 .gap_3()
                 .when(self.prefs.fa, |v| v.items_end())
-                .child(div().font_weight(FontWeight::SEMIBOLD).child(self.text(
+                .child(self.access.expose(
+                    "video-setup-title",
+                    accesskit::Role::Heading,
                     title,
-                    25.,
-                    colors().ink,
-                    465.,
-                )))
-                .child(self.text(intro, 15., colors().soft, 440.)),
+                    div().font_weight(FontWeight::SEMIBOLD).child(self.text(
+                        title,
+                        25.,
+                        colors().ink,
+                        465.,
+                    )),
+                ))
+                .child(self.access.expose(
+                    "video-setup-intro",
+                    accesskit::Role::Label,
+                    intro,
+                    self.text(intro, 15., colors().soft, 440.),
+                )),
         )
         .child(
             self.button("go", &action, true, self.busy)
@@ -889,16 +905,22 @@ impl Studio {
         if self.cues.is_empty() && self.source != Source::WithAudio {
             let message = match self.source {
                 Source::VideoOnly => self.tr(
-                    "Choose a video with an audio track to generate captions.",
-                    "برای ساخت زیرنویس، ویدیوی دارای صدا انتخاب کنید.",
+                    "Choose a video with speech to generate captions.",
+                    "برای ساخت زیرنویس، ویدیویی انتخاب کنید که در آن صحبت می‌شود.",
                 ),
-                Source::Unreadable => {
-                    self.tr("This video couldn’t be opened.", "این ویدیو باز نشد.")
-                }
+                Source::Unreadable => self.tr(
+                    "Can’t open this video. Check that it plays on this PC.",
+                    "ویدیو باز نشد. بررسی کنید که روی این رایانه پخش می‌شود.",
+                ),
                 _ => self.tr("Checking video…", "در حال بررسی ویدیو…"),
             };
             return body
-                .child(self.text(message, 18., colors().ink, 440.))
+                .child(self.access.expose(
+                    "video-check",
+                    accesskit::Role::Label,
+                    message,
+                    self.text(message, 18., colors().ink, 440.),
+                ))
                 .when(
                     matches!(self.source, Source::VideoOnly | Source::Unreadable),
                     |v| {
@@ -921,7 +943,7 @@ impl Studio {
                 .button(
                     "toggle-setup",
                     if self.show_setup {
-                        self.tr("Transcript", "زیرنویس‌ها")
+                        self.tr("Captions", "زیرنویس‌ها")
                     } else {
                         self.tr("Settings", "تنظیمات")
                     },
@@ -962,7 +984,7 @@ impl Studio {
         let missing = self.db.needed(&self.prefs, lang);
         let size = amount(missing.iter().map(|id| size_of(id)).sum());
         let action = if needs_tools {
-            self.tr("Get video tools", "دریافت ابزار ویدیو").into()
+            self.tr("Open Tools", "رفتن به ابزارها").into()
         } else if !missing.is_empty() {
             format!(
                 "{}  •  {}",
@@ -970,14 +992,21 @@ impl Studio {
                 self.inline_size(&size)
             )
         } else if ready {
-            self.tr("Regenerate", "ساخت دوباره").into()
+            self.tr("Generate captions again", "ساخت دوبارهٔ زیرنویس")
+                .into()
         } else {
             self.tr("Generate captions", "ساخت زیرنویس").into()
         };
-        let hint = if lang == "fa" {
+        let hint = if lang == "en" {
             self.tr(
-                "Farsi speech needs no translation model.",
-                "گفتار فارسی به مدل ترجمه نیاز ندارد.",
+                "Motarjem translates English speech into Farsi captions.",
+                "مترجم برای گفتار انگلیسی زیرنویس فارسی می‌سازد.",
+            )
+            .to_owned()
+        } else if lang == "fa" {
+            self.tr(
+                "No translation needed for Farsi speech.",
+                "برای گفتار فارسی نیازی به ترجمه نیست.",
             )
             .to_owned()
         } else if let Some(translator) = missing.iter().find(|id| Self::is_translator(id)) {
@@ -990,21 +1019,17 @@ impl Studio {
                     .replace(" GB", " گیگابایتی")
                     .replace(" MB", " مگابایتی")
                     .replace(" KB", " کیلوبایتی");
-                format!("با انتخاب «فارسی»، دانلود مدل ترجمهٔ {size} لازم نیست.")
+                format!(
+                    "برای گفتار فارسی، «فارسی» را انتخاب کنید تا ابزار ترجمهٔ {size} دانلود نشود."
+                )
             } else {
                 let size = size.replace(' ', "\u{a0}");
-                format!("For Persian speech, choose Farsi to skip the {size} translator.")
+                format!("For Farsi speech, choose Farsi to skip the {size} translator download.")
             }
-        } else if lang == "en" {
-            self.tr(
-                "English speech is translated into Farsi.",
-                "گفتار انگلیسی به فارسی ترجمه می‌شود.",
-            )
-            .to_owned()
         } else {
             self.tr(
-                "The spoken language is detected automatically.",
-                "زبان گفتار به‌صورت خودکار تشخیص داده می‌شود.",
+                "Motarjem detects the language and creates Farsi captions.",
+                "مترجم زبان گفتار را تشخیص می‌دهد و زیرنویس فارسی می‌سازد.",
             )
             .to_owned()
         };
