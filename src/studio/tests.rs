@@ -111,12 +111,13 @@ fn render_windows_studio() {
                     s.ready();
                     if tab == Tab::Tools && s.cues.is_empty() {
                         s.video = Some("sample.mp4".into());
-                        s.timeline.set_duration(10_000, &s.cues);
                         s.cues.push(Cue {
                             start: 0,
                             end: 3000,
                             text: "سلام دنیا".into(),
                         });
+                        s.timeline.set_duration(10_000, &s.cues);
+                        s.frame = Some(s.typesetter.borrow_mut().line(&s.cues[0].text, 1., 360).0);
                         s.refresh_lines(cx);
                     }
                     cx.notify();
@@ -201,6 +202,7 @@ fn render_windows_studio() {
                 .update(cx, |_, w, cx| {
                     studio.update(cx, |s, cx| {
                         s.fill.open = true;
+                        s.inspector_scroll.scroll_to_top_of_item(2);
                         cx.notify();
                     });
                     w.refresh();
@@ -208,6 +210,10 @@ fn render_windows_studio() {
                     assert_eq!(studio.read(cx).preview_size, regular);
                     studio.update(cx, |s, cx| s.fill.check_field(w, cx));
                     let inspector = studio.read(cx).inspector_scroll.bounds();
+                    studio
+                        .read(cx)
+                        .sliders
+                        .check_edges(inspector, studio.read(cx).scale());
                     assert!(inspector.left() > bounds.right());
                     assert!((inspector.right() - viewport.width).abs() < px(1.));
                     let expected = (viewport.width * 0.22).clamp(px(252.), px(304.));
@@ -366,6 +372,7 @@ fn render_windows_studio() {
                     // Simulate a playing frame with a visible cue, without starting a decoder.
                     s.timeline.select_cue(0, &s.cues);
                     s.frame = Some(s.typesetter.borrow_mut().line(&s.cues[0].text, 1., 360).0);
+                    s.appearance.max_width = 92;
                     s.edited = true;
                     s.prefs.caption_x = 50;
                     s.prefs.caption_y = 75;
@@ -374,9 +381,10 @@ fn render_windows_studio() {
                 w.refresh();
                 w.draw(cx).clear();
                 let handle_bounds = studio.read(cx).caption_handle.bounds();
+                let frame_width = studio.read(cx).preview_size.width;
                 assert!(
-                    handle_bounds.size.width > px(0.),
-                    "Missing caption drag target"
+                    handle_bounds.size.width >= frame_width * 0.92,
+                    "The drag target must reach both aligned edges of a wide caption"
                 );
                 let start = handle_bounds.center();
                 let end = start + point(px(20.), px(-35.));

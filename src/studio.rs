@@ -73,7 +73,9 @@ struct Studio {
     language: usize,
     crop: bool,
     fill: inspector::FillPicker,
+    effect_color: inspector::FillPicker,
     appearance: Appearance,
+    sliders: inspector::Sliders,
     cues: Vec<Cue>,
     timeline: Timeline,
     draft: Option<Entity<editor::CaptionInput>>,
@@ -118,6 +120,7 @@ impl Studio {
         cx.observe_window_activation(window, |s, window, cx| {
             if !window.is_window_active() {
                 s.cancel_drag(cx);
+                s.sliders.cancel_drag(cx);
                 s.finish_fill(cx);
             }
         })
@@ -170,8 +173,10 @@ impl Studio {
             db,
             prefs,
             crop: false,
-            fill: inspector::FillPicker::new(window, cx),
+            fill: inspector::FillPicker::new(window, cx, false),
+            effect_color: inspector::FillPicker::new(window, cx, true),
             appearance: Appearance::default(),
+            sliders: inspector::Sliders::new(cx),
             tab: Tab::Studio,
             focus: cx.focus_handle(),
             search,

@@ -1,5 +1,5 @@
 use super::{Studio, colors};
-use gpui::*;
+use gpui::{prelude::FluentBuilder, *};
 use gpui_component::{
     Icon, IconName, Sizable, h_flex,
     input::{Input, InputEvent, InputState},
@@ -62,10 +62,16 @@ pub(in crate::studio) struct FillPicker {
 }
 
 impl FillPicker {
-    pub(in crate::studio) fn new(window: &mut Window, cx: &mut Context<Studio>) -> Self {
+    pub(in crate::studio) fn new(
+        window: &mut Window,
+        cx: &mut Context<Studio>,
+        effect: bool,
+    ) -> Self {
+        let default = if effect { 0x111018 } else { 0xffffff };
+        let hex_default = format!("#{default:06X}");
         let hex = cx.new(|cx| {
             InputState::new(window, cx)
-                .default_value("#FFFFFF")
+                .default_value(hex_default)
                 .validate(|text, _| {
                     let digits = text.strip_prefix('#').unwrap_or(text);
                     digits.len() <= 6 && digits.bytes().all(|c| c.is_ascii_hexdigit())
@@ -74,22 +80,30 @@ impl FillPicker {
         cx.subscribe_in(
             &hex,
             window,
-            |s, input, event: &InputEvent, window, cx| match event {
-                InputEvent::Change if !s.busy => {
+            move |s, input, event: &InputEvent, window, cx| match event {
+                InputEvent::Change if !s.inspector_disabled() => {
+                    let picker = if effect {
+                        &mut s.effect_color
+                    } else {
+                        &mut s.fill
+                    };
                     if let Some(color) = parse_hex(&input.read(cx).value())
-                        && color != s.fill.color()
+                        && color != picker.color()
                     {
-                        s.fill.selection = Hsv::from_rgb(color, s.fill.selection.hue);
-                        s.refresh_fill(cx);
+                        picker.selection = Hsv::from_rgb(color, picker.selection.hue);
+                        s.refresh_style(cx);
                     }
                 }
-                InputEvent::Blur | InputEvent::PressEnter { .. } => s.fill.sync_hex(window, cx),
+                InputEvent::Blur | InputEvent::PressEnter { .. } => {
+                    let picker = if effect { &s.effect_color } else { &s.fill };
+                    picker.sync_hex(window, cx)
+                }
                 _ => {}
             },
         )
         .detach();
         Self {
-            selection: Hsv::from_rgb(0xffffff, 0.),
+            selection: Hsv::from_rgb(default, 0.),
             hex,
             open: false,
             field: ScrollHandle::new(),
@@ -100,6 +114,11 @@ impl FillPicker {
 
     pub(super) fn color(&self) -> u32 {
         self.selection.rgb()
+    }
+
+    pub(super) fn set_color(&mut self, color: u32, window: &mut Window, cx: &mut App) {
+        self.selection = Hsv::from_rgb(color, self.selection.hue);
+        self.sync_hex(window, cx);
     }
 
     fn sync_hex(&self, window: &mut Window, cx: &mut App) {
@@ -160,7 +179,7 @@ fn marker(x: f32, y: f32, color: Hsla) -> Div {
 }
 
 impl Studio {
-    fn refresh_fill(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn refresh_style(&mut self, cx: &mut Context<Self>) {
         if self.timeline.selected().is_some() || self.playing.is_some() {
             self.preview(cx);
         }
@@ -175,9 +194,21 @@ impl Studio {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(target) = self.fill.drag else { return };
-        self.fill.pick(target, p);
-        self.fill.sync_hex(window, cx);
+        let effect = self.effect_color.drag.is_some();
+        let Some(target) = self.effect_color.drag.or(self.fill.drag) else {
+            return;
+        };
+        if self.inspector_disabled() {
+            self.finish_fill(cx);
+            return;
+        }
+        let picker = if effect {
+            &mut self.effect_color
+        } else {
+            &mut self.fill
+        };
+        picker.pick(target, p);
+        picker.sync_hex(window, cx);
         if done {
             self.finish_fill(cx);
         }
@@ -185,15 +216,50 @@ impl Studio {
     }
 
     pub(in crate::studio) fn finish_fill(&mut self, cx: &mut Context<Self>) {
-        if self.fill.drag.take().is_some() {
-            self.refresh_fill(cx);
+        let changed = self.effect_color.drag.take().is_some() || self.fill.drag.take().is_some();
+        if changed {
+            self.refresh_style(cx);
         }
     }
 
     pub(super) fn fill_picker(&self, cx: &Context<Self>) -> Div {
-        let pick = &self.fill;
+        self.color_picker(false, cx)
+    }
+
+    pub(super) fn effect_picker(&self, cx: &Context<Self>) -> Div {
+        self.color_picker(true, cx)
+    }
+
+    fn color_picker(&self, effect: bool, cx: &Context<Self>) -> Div {
+        let pick = if effect {
+            &self.effect_color
+        } else {
+            &self.fill
+        };
+        let (toggle_id, hex_id, field_id, hue_id, label) = if effect {
+            (
+                "effect-color",
+                "effect-hex",
+                "effect-color-field",
+                "effect-color-hue",
+                if self.appearance.effect == motarjem::media::Effect::Box {
+                    self.tr("Box color", "رنگ کادر")
+                } else {
+                    self.tr("Outline color", "رنگ دورخط")
+                },
+            )
+        } else {
+            (
+                "caption-color",
+                "caption-hex",
+                "color-field",
+                "color-hue",
+                self.tr("Caption color", "رنگ زیرنویس"),
+            )
+        };
         let color = pick.color();
-        let open = pick.open && !self.busy;
+        let disabled = self.inspector_disabled();
+        let open = pick.open && !disabled;
         let swatch = |value| {
             div()
                 .size(px(18.))
@@ -202,15 +268,17 @@ impl Studio {
                 .border_color(rgb(colors().track))
                 .bg(rgb(value))
         };
+        let height = px(self.toolbar_button_size() + 4.);
         let toggle = self
-            .control("caption-color")
+            .control(toggle_id)
             .small()
             .px(px(8.))
             .outline()
+            .h(height)
             .tab_stop(true)
-            .tooltip(self.tr("Caption color", "رنگ زیرنویس"))
+            .tooltip(label)
             .checked(open)
-            .disabled(self.busy)
+            .disabled(disabled)
             .child(swatch(color))
             .child(
                 Icon::new(if open {
@@ -220,31 +288,51 @@ impl Studio {
                 })
                 .small(),
             )
-            .on_click(cx.listener(|s, _, _, cx| {
-                s.fill.open = !s.fill.open;
-                if s.fill.open {
-                    s.inspector_scroll.scroll_to_item(1);
+            .on_click(cx.listener(move |s, _, _, cx| {
+                let picker = if effect {
+                    &mut s.effect_color
+                } else {
+                    &mut s.fill
+                };
+                picker.open = !picker.open;
+                if picker.open {
+                    if effect {
+                        s.fill.close();
+                    } else {
+                        s.effect_color.close();
+                    }
+                    s.inspector_scroll
+                        .scroll_to_item(if effect { 3 } else { 2 });
                 }
                 cx.notify();
             }));
-        let input = Input::new(&pick.hex).small().disabled(self.busy);
+        // Input::h applies only to multiline editors.
+        let input = Styled::h(Input::new(&pick.hex).small(), height).disabled(disabled);
         let row = h_flex()
             .gap(px(6.))
+            .when(self.prefs.fa, |v| v.flex_row_reverse())
             .child(toggle)
-            .child(div().min_w_0().flex_1().child(if self.busy {
+            .child(div().min_w_0().flex_1().child(if disabled {
                 input.into_any_element()
             } else {
                 self.access
                     .expose(
-                        "caption-hex",
+                        hex_id,
                         accesskit::Role::TextInput,
-                        self.tr("Hex color", "کد رنگ هگز"),
+                        if effect {
+                            self.tr("Effect hex color", "کد رنگ هگز جلوه")
+                        } else {
+                            self.tr("Hex color", "کد رنگ هگز")
+                        },
                         input,
                     )
                     .text_input(pick.hex.clone(), cx)
                     .into_any_element()
             }));
-        let panel = v_flex().gap(px(10.)).child(row);
+        let panel = v_flex()
+            .gap(px(6.))
+            .child(self.inspector_label(label))
+            .child(row);
         if !open {
             return panel;
         }
@@ -252,14 +340,19 @@ impl Studio {
         let start = |target| {
             cx.listener(move |s, e: &MouseDownEvent, window, cx| {
                 window.prevent_default();
-                s.fill.drag = Some(target);
+                let picker = if effect {
+                    &mut s.effect_color
+                } else {
+                    &mut s.fill
+                };
+                picker.drag = Some(target);
                 s.move_fill(e.position, false, window, cx);
             })
         };
         let hsv = pick.selection;
         let hue = |h| hsla(h, 1., 0.5, 1.);
         let field = div()
-            .id("color-field")
+            .id(field_id)
             .relative()
             .track_scroll(&pick.field)
             .h(px(148.))
@@ -275,7 +368,7 @@ impl Studio {
             .child(marker(hsv.saturation, 1. - hsv.value, rgb(color).into()))
             .on_mouse_down(MouseButton::Left, start(Target::Field));
         let strip = h_flex()
-            .id("color-hue")
+            .id(hue_id)
             .relative()
             .track_scroll(&pick.hue)
             .flex_1()
@@ -297,23 +390,30 @@ impl Studio {
             )
             .child(marker(hsv.hue, 0.5, hue(hsv.hue)))
             .on_mouse_down(MouseButton::Left, start(Target::Hue));
-        let mut controls = h_flex().gap(px(5.)).child(strip.mr(px(6.)));
-        for (id, name, value) in [
-            ("white", self.tr("White", "سفید"), 0xffffff),
-            ("gold", self.tr("Gold", "طلایی"), 0xffde45),
+        let controls = h_flex().child(strip);
+        let mut presets = h_flex().gap(px(5.)).justify_end();
+        for (id, effect_id, name, value) in [
+            ("white", "effect-white", self.tr("White", "سفید"), 0xffffff),
+            ("gold", "effect-gold", self.tr("Gold", "طلایی"), 0xffde45),
+            ("mint", "effect-mint", self.tr("Mint", "نعنایی"), 0x60dfcd),
         ] {
-            controls = controls.child(
+            let id = if effect { effect_id } else { id };
+            presets = presets.child(
                 self.tool(id, name, color == value, cx)
                     .checked(color == value)
                     .child(swatch(value))
                     .on_click(cx.listener(move |s, _, window, cx| {
-                        s.fill.selection = Hsv::from_rgb(value, s.fill.selection.hue);
-                        s.fill.sync_hex(window, cx);
-                        s.refresh_fill(cx);
+                        let picker = if effect {
+                            &mut s.effect_color
+                        } else {
+                            &mut s.fill
+                        };
+                        picker.set_color(value, window, cx);
+                        s.refresh_style(cx);
                     })),
             );
         }
-        panel.child(field).child(controls)
+        panel.child(field).child(controls).child(presets)
     }
 }
 

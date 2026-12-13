@@ -593,14 +593,17 @@ impl Render for Studio {
                     return;
                 }
                 if s.tab == Tab::Studio && !s.busy && !s.expanded {
-                    if s.fill.open && e.keystroke.key == "escape" {
+                    if (s.fill.open || s.effect_color.open) && e.keystroke.key == "escape" {
                         s.finish_fill(cx);
                         s.fill.close();
+                        s.effect_color.close();
                         cx.notify();
                         cx.stop_propagation();
                         return;
                     }
-                    if s.fill.editing_hex(w, cx) && !e.keystroke.modifiers.control {
+                    if (s.fill.editing_hex(w, cx) || s.effect_color.editing_hex(w, cx))
+                        && !e.keystroke.modifiers.control
+                    {
                         return;
                     }
                 }
@@ -645,13 +648,16 @@ impl Render for Studio {
                 s.drag_move(e, cx);
                 if e.dragging() {
                     s.move_fill(e.position, false, w, cx);
+                    s.move_slider(e.position.x, false, cx);
                 } else {
+                    s.sliders.cancel_drag(cx);
                     s.finish_fill(cx);
                 }
             }))
             .capture_any_mouse_up(cx.listener(|s, e: &MouseUpEvent, w, cx| {
                 if e.button == MouseButton::Left {
                     s.move_fill(e.position, true, w, cx);
+                    s.move_slider(e.position.x, true, cx);
                     s.end_drag(e.position, cx)
                 }
             }))
@@ -659,6 +665,7 @@ impl Render for Studio {
                 MouseButton::Left,
                 cx.listener(|s, e: &MouseUpEvent, w, cx| {
                     s.move_fill(e.position, true, w, cx);
+                    s.move_slider(e.position.x, true, cx);
                     s.end_drag(e.position, cx);
                 }),
             )

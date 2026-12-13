@@ -208,7 +208,7 @@ impl Accessible {
 
     pub fn slider(mut self, s: &Studio, cx: &Context<Studio>) -> Self {
         let node = self.node();
-        node.set_numeric_value(s.timeline.position() as f64 / 1000.);
+        node.set_numeric_value(s.playback_position() as f64 / 1000.);
         node.set_min_numeric_value(0.);
         node.set_max_numeric_value(s.timeline.duration() as f64 / 1000.);
         node.set_numeric_value_step(1.);
@@ -225,6 +225,31 @@ impl Accessible {
         self.action(s.seek_focus.clone(), move |request, _, cx| {
             if let Some(ActionData::NumericValue(value)) = request.data {
                 let _ = studio.update(cx, |s, cx| s.seek((value * 1000.).round() as u64, cx));
+            }
+        })
+    }
+
+    pub fn adjustment(
+        mut self,
+        focus: FocusHandle,
+        range: std::ops::RangeInclusive<u8>,
+        value: u8,
+        disabled: bool,
+        set: impl Fn(u8, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        let node = self.node();
+        node.set_numeric_value(value.into());
+        node.set_min_numeric_value((*range.start()).into());
+        node.set_max_numeric_value((*range.end()).into());
+        node.set_numeric_value_step(1.);
+        if disabled {
+            node.set_disabled();
+            return self;
+        }
+        node.add_action(A::SetValue);
+        self.action(focus, move |request, window, cx| {
+            if let Some(ActionData::NumericValue(value)) = request.data {
+                set(value.round() as u8, window, cx);
             }
         })
     }
