@@ -1,10 +1,11 @@
-use super::*;
+use crate::studio::{Status, Studio};
+use gpui::*;
 use raw_window_handle::{
     DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle,
 };
 
 // rfd asks for both handles. GPUI 0.2.2 implements only the HWND on Windows.
-pub(super) struct Parent<'a>(pub &'a Window);
+pub(in crate::studio) struct Parent<'a>(pub &'a Window);
 
 impl HasWindowHandle for Parent<'_> {
     fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
@@ -22,7 +23,7 @@ impl HasDisplayHandle for Parent<'_> {
 // cx.listener can re-enter GPUI while it still holds the mutable App borrow.
 // Give each dialog its own thread and return only its result to the UI.
 impl Studio {
-    pub(super) fn dialog<R: Send + 'static>(
+    pub(in crate::studio) fn dialog<R: Send + 'static>(
         &mut self,
         cx: &mut Context<Self>,
         show: impl FnOnce() -> R + Send + 'static,
@@ -72,7 +73,7 @@ impl Studio {
         .detach();
     }
 
-    pub(super) fn confirm(
+    pub(in crate::studio) fn confirm(
         &mut self,
         message: impl Into<String>,
         action: &'static str,
@@ -117,7 +118,7 @@ impl Studio {
 
 // Only inspect windows belonging to the current integration test thread.
 #[cfg(test)]
-pub(super) mod picker_test {
+pub(in crate::studio) mod picker_test {
     use std::sync::atomic::{AtomicBool, Ordering};
     use windows_sys::Win32::{
         Foundation::HWND, System::Threading::GetCurrentThreadId, UI::WindowsAndMessaging::*,

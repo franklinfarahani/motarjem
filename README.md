@@ -80,6 +80,20 @@ cargo clippy --all-targets -- -D warnings
 cargo test --release
 ```
 
+### Source layout
+
+`src/main.rs` starts Studio. `src/lib.rs` exposes the library used by the app, examples and integration tests. For each Rust source directory, start with the matching module file. For example, `src/media.rs` declares the modules in `src/media/`.
+
+| Area | Where to look |
+| --- | --- |
+| Desktop app | `src/studio.rs` owns session state. `src/studio/` handles downloads, generation, playback, export and update prompts. |
+| Caption editing | `src/studio/editor/` contains the draft, text input and placement controls. Timeline rules live in `src/studio/playback/timeline.rs`. |
+| Views and Windows | `src/studio/view/` contains setup, preview, transcript and Persian text rendering. `src/studio/windows/` handles accessibility, dialogs, system colors and the title bar. |
+| Local packages | `src/library/` contains the model catalog, download planning, transfers and installation. |
+| Media | `src/media/` handles video probing, caption generation, playback decoding and subtitle formats. `src/media.rs` shares FFmpeg rendering between preview and export. |
+| Python worker | `src/worker/` contains inference, translation and model conversion scripts. Rust embeds them at compile time, so rebuild after editing them. |
+| App updates | `src/update.rs` verifies releases and replaces the executable. |
+
 ### Publishing updates
 
 The Windows workflow uses GitHub Actions and publishes releases with the same visibility as the repository. Keep the same Ed25519 private key for every release. Restrict who can push release tags and change the workflow.

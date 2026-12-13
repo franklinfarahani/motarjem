@@ -1,6 +1,19 @@
-use super::*;
+use super::{
+    LANGUAGES, Status, Studio, Tab, view,
+    windows::{dialogs, palette::colors},
+};
+use gpui::{prelude::FluentBuilder, *};
+use gpui_component::{
+    Icon, IconName, Sizable, button::ButtonVariants, h_flex, input::Input, v_flex,
+};
 use image::{Frame, GrayImage, Rgba, RgbaImage};
+use motarjem::{
+    catalog::{self, MODELS, Role},
+    library::{AfterInstall, DownloadPlan, FONTS, NOTO, Progress, TOOLS, amount, size_of},
+};
+use rfd::FileDialog;
 use std::sync::LazyLock;
+use std::{path::PathBuf, sync::Arc, time::Duration};
 
 const FONT_SOURCE: (&str, &str) = (
     "Google Fonts • Persian captions",
@@ -11,7 +24,7 @@ const FONT_SOURCE: (&str, &str) = (
 // Decode it only when the Fonts tab first needs a sample.
 fn font_preview(id: &str) -> Arc<RenderImage> {
     static SHEET: LazyLock<GrayImage> = LazyLock::new(|| {
-        image::load_from_memory(include_bytes!("../assets/font-samples.png"))
+        image::load_from_memory(include_bytes!("../../assets/font-samples.png"))
             .expect("embedded font gallery")
             .into_luma8()
     });
@@ -83,29 +96,24 @@ impl Studio {
 
     pub fn install(
         &mut self,
-        mut ids: Vec<String>,
+        plan: DownloadPlan,
         existing: Option<PathBuf>,
-        generate: bool,
         cx: &mut Context<Self>,
     ) {
         if self.busy {
             return;
         }
         self.stop();
-        if ids.len() == 1 && needs_conversion(&ids[0]) && !self.db.ready("python") {
-            if existing.is_some() {
-                self.status(Status(
-                    "First, open Tools and download CTranslate2. Then import the model.",
-                    "اول از بخش «ابزارها» CTranslate2 را دانلود کنید. سپس مدل را وارد کنید.",
-                ));
-                cx.notify();
-                return;
-            }
-            ids.insert(0, "python".into());
-        }
-        let total = ids.iter().map(|id| size_of(id)).sum();
-        let signal = self.start_progress(total, cx);
         let importing = existing.is_some();
+        if importing && plan.requires_caption_tool() {
+            self.status(Status(
+                "First, open Tools and download CTranslate2. Then import the model.",
+                "اول از بخش «ابزارها» CTranslate2 را دانلود کنید. سپس مدل را وارد کنید.",
+            ));
+            cx.notify();
+            return;
+        }
+        let signal = self.start_progress(plan.total_bytes, cx);
         self.status(if importing {
             Status("Importing model…", "در حال وارد کردن مدل…")
         } else {
@@ -113,10 +121,10 @@ impl Studio {
         });
         let db = self.db.clone();
         let task = cx.background_executor().spawn(async move {
-            for id in &ids {
+            for id in &plan.packages {
                 db.install(id, existing.as_deref(), &signal)?;
             }
-            anyhow::Ok(ids)
+            anyhow::Ok(plan.after)
         });
         cx.spawn(async move |this, cx| {
             let result = task.await;
@@ -124,19 +132,19 @@ impl Studio {
                 s.busy = false;
                 s.progress = None;
                 match result {
-                    Ok(ids) => {
+                    Ok(after) => {
                         s.status(if importing {
                             Status("Model imported", "مدل وارد شد")
                         } else {
                             Status("Download complete", "دانلود کامل شد")
                         });
-                        if generate {
-                            s.generate(cx);
-                        } else if ids[0] == "video" {
-                            s.tab = Tab::Studio;
-                            s.preview(cx);
-                        } else if let Some(id) = ids.last() {
-                            s.choose(id, cx);
+                        match after {
+                            AfterInstall::Generate => s.generate(cx),
+                            AfterInstall::Preview => {
+                                s.tab = Tab::Studio;
+                                s.preview(cx);
+                            }
+                            AfterInstall::Choose(id) => s.choose(&id, cx),
                         }
                     }
                     Err(e) if e.to_string() == "Cancelled" => s.status(if importing {
@@ -183,7 +191,6 @@ impl Studio {
             self.prefs.select_model(id, LANGUAGES[self.language].0);
         } else {
             self.prefs.font = id.into();
-            self.style.font = id.into();
             self.preview(cx);
         }
         self.persist();
@@ -302,7 +309,8 @@ impl Studio {
 
     fn pack_row(&self, id: &'static str, for_setup: bool, cx: &Context<Self>) -> Div {
         let (name, desc, recommended_font) = self.pack_info(id);
-        let ready = self.db.ready(id);
+        let plan = self.db.plan_package(id);
+        let ready = plan.packages.is_empty();
         let chosen = ready && self.selected_pack(id);
         let font_row = self.tab == Tab::Fonts;
         let palette = colors();
@@ -312,14 +320,14 @@ impl Studio {
             self.tr("System", "سیستم").to_string()
         } else if id == NOTO {
             self.tr("Built in", "داخلی").to_string()
-        } else if !ready && needs_conversion(id) && !self.db.ready("python") {
+        } else if plan.requires_caption_tool() {
             format!(
                 "{} • {}",
-                amount(size_of(id) + size_of("python")),
+                amount(plan.total_bytes),
                 self.tr("with caption tool", "با ابزار زیرنویس")
             )
         } else {
-            amount(size_of(id))
+            amount(if ready { size_of(id) } else { plan.total_bytes })
         };
         let title = h_flex()
             .flex_wrap()
@@ -442,7 +450,7 @@ impl Studio {
                             },
                             move |s, path, cx| {
                                 if let Some(path) = path {
-                                    s.install(vec![id.into()], Some(path), false, cx);
+                                    s.install(s.db.plan_package(id), Some(path), cx);
                                 }
                             },
                         );
@@ -459,7 +467,7 @@ impl Studio {
                 .describe(&format!("{name} • {size} • {desc}"))
                 .icon(IconName::ArrowDown)
                 .on_click(
-                    cx.listener(move |s, _, _, cx| s.install(vec![id.into()], None, false, cx)),
+                    cx.listener(move |s, _, _, cx| s.install(s.db.plan_package(id), None, cx)),
                 ),
             );
         }

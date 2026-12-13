@@ -1,0 +1,27 @@
+use gpui::{AssetSource, SharedString};
+
+use std::borrow::Cow;
+
+pub(in crate::studio) struct Assets;
+impl AssetSource for Assets {
+    fn load(&self, path: &str) -> anyhow::Result<Option<Cow<'static, [u8]>>> {
+        let d = match path {
+            "play.svg" => "M6 4 20 12 6 20Z",
+            "pause.svg" => "M8 5v14M16 5v14",
+            "volume.svg" => "M3 9h4l5-4v14l-5-4H3z M15 9q3 3 0 6 M18 6q6 6 0 12",
+            "mute.svg" => "M3 9h4l5-4v14l-5-4H3z M16 10l5 5m0-5-5 5",
+            "pencil.svg" => "M3 21l1-5L16.5 3.5a2.83 2.83 0 0 1 4 4L8 20z M14 6l4 4",
+            "fit.svg" => "M7 6V3h10v3M7 18v3h10v-3M3 9h18v6H3z",
+            "fill.svg" => "M5 3v14a2 2 0 0 0 2 2h14M3 5h14a2 2 0 0 1 2 2v14",
+            "top.svg" => "M3 4h18M8 8v11M16 8v7",
+            "middle.svg" => "M3 12h18M8 4v16M16 7v10",
+            "bottom.svg" => "M3 20h18M8 5v11M16 9v7",
+            "update.svg" => "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 16V8m-4 4 4-4 4 4",
+            _ => return gpui_component_assets::Assets.load(path),
+        };
+        Ok(Some(Cow::Owned(format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="black" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="{d}"/></svg>"#).into_bytes())))
+    }
+    fn list(&self, path: &str) -> anyhow::Result<Vec<SharedString>> {
+        gpui_component_assets::Assets.list(path)
+    }
+}

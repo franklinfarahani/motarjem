@@ -1,7 +1,10 @@
 //! The Windows message handler and GPUI render on the same UI thread.
 //! Never re-enter GPUI from the window procedure during a theme change.
-use super::*;
+use crate::studio::{Studio, release_image};
+use gpui::*;
+use gpui_component::Theme;
 use std::cell::Cell;
+use std::cell::RefCell;
 use windows_sys::Win32::{
     Graphics::Gdi::{
         COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_WINDOW, COLOR_WINDOWTEXT, GetSysColor,
@@ -13,7 +16,7 @@ use windows_sys::Win32::{
 };
 
 #[derive(Clone, Copy, PartialEq)]
-pub(super) struct Palette {
+pub(in crate::studio) struct Palette {
     pub canvas: u32,
     pub panel: u32,
     pub edge: u32,
@@ -147,11 +150,11 @@ thread_local! {
     static CHANGES: RefCell<Option<async_channel::Sender<()>>> = const { RefCell::new(None) };
 }
 
-pub(super) fn colors() -> Palette {
+pub(in crate::studio) fn colors() -> Palette {
     CURRENT.get()
 }
 
-pub(super) fn changed() {
+pub(in crate::studio) fn changed() {
     CHANGES.with_borrow(|sender| {
         if let Some(sender) = sender {
             let _ = sender.try_send(());
@@ -159,11 +162,11 @@ pub(super) fn changed() {
     });
 }
 
-pub(super) fn init(cx: &mut App) {
+pub(in crate::studio) fn init(cx: &mut App) {
     Palette::read().apply(cx);
 }
 
-pub(super) fn watch(cx: &mut Context<Studio>) {
+pub(in crate::studio) fn watch(cx: &mut Context<Studio>) {
     let (sender, receiver) = async_channel::bounded(1);
     CHANGES.set(Some(sender));
     cx.spawn(async move |this, cx| {
@@ -179,7 +182,7 @@ pub(super) fn watch(cx: &mut Context<Studio>) {
                         release_image(image, cx);
                     }
                     s.refresh_lines(cx);
-                    if let Some((_, draft)) = &s.draft {
+                    if let Some(draft) = &s.draft {
                         draft.update(cx, |input, cx| input.recolor(cx));
                     }
                     cx.refresh_windows();

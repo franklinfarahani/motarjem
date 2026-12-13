@@ -1,4 +1,4 @@
-use crate::library::Settings;
+use super::Settings;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Role {

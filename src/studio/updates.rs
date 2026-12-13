@@ -1,4 +1,7 @@
-use super::*;
+use super::{Status, Studio, windows::accessibility};
+use gpui::{prelude::FluentBuilder, *};
+use gpui_component::{Icon, Sizable, button::ButtonVariants};
+use motarjem::library::amount;
 use motarjem::update::{Feed, Release, Staged};
 
 pub(super) enum State {

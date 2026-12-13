@@ -3,13 +3,13 @@ use gpui::RenderImage;
 use image::{Frame, Rgba, RgbaImage};
 use std::sync::Arc;
 
-use crate::media::FONT;
+use motarjem::media::FONT;
 
 // GPUI 0.2 on Windows positions glyphs in increasing x order. Shape the
 // right-to-left transcript separately, including numbers and mixed scripts.
 pub struct Typesetter {
-    pub(super) fonts: FontSystem,
-    pub(super) cache: SwashCache,
+    pub(in crate::studio) fonts: FontSystem,
+    pub(in crate::studio) cache: SwashCache,
 }
 
 impl Default for Typesetter {
@@ -106,7 +106,7 @@ impl Typesetter {
         let ink = if centered {
             0xf4f6ff
         } else {
-            crate::colors().ink
+            super::colors().ink
         };
         buffer.draw(
             &mut self.cache,

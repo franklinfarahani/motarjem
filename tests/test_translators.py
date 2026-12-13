@@ -5,7 +5,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from src.translators import m2m_supported, m2m_translate, marian_translate
+from src.worker.translators import m2m_supported, m2m_translate, marian_translate
 
 
 PACKS = ROOT / "target" / "catalog-check"

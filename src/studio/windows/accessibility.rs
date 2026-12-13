@@ -1,12 +1,20 @@
 //! Native UI Automation for the custom-drawn GPUI controls.
 //! Publish the controls that GPUI actually painted. Native callbacks may run
 //! on another thread, so dispatch them back to the owning GPUI window.
-use super::*;
+use crate::studio::{Studio, editor};
 use accesskit::{
     Action as A, ActionData, ActionRequest, Node, NodeId, Role, TreeId, TreeInfo, TreeUpdate,
 };
 use accesskit_windows::{HWND, SubclassingAdapter};
+use gpui::*;
+use gpui_component::{Disableable, Icon, Sizable, button::*, input::InputState};
+use motarjem::library::Progress;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    sync::{Arc, atomic::Ordering},
+};
 use std::{
     hash::{DefaultHasher, Hash, Hasher},
     rc::Rc,
@@ -200,15 +208,15 @@ impl Accessible {
 
     pub fn slider(mut self, s: &Studio, cx: &Context<Studio>) -> Self {
         let node = self.node();
-        node.set_numeric_value(s.position as f64 / 1000.);
+        node.set_numeric_value(s.timeline.position() as f64 / 1000.);
         node.set_min_numeric_value(0.);
-        node.set_max_numeric_value(s.duration as f64 / 1000.);
+        node.set_max_numeric_value(s.timeline.duration() as f64 / 1000.);
         node.set_numeric_value_step(1.);
         node.set_description(s.tr(
             "Use the arrow keys to move one second at a time. Page Up and Page Down jump between captions.",
             "با کلیدهای جهت، یک ثانیه جلو یا عقب بروید. با Page Up و Page Down بین زیرنویس‌ها جابه‌جا شوید.",
         ));
-        if s.busy || s.duration == 0 {
+        if s.busy || s.timeline.duration() == 0 {
             node.set_disabled();
             return self;
         }
@@ -254,7 +262,7 @@ impl Accessible {
                 .filter_map(|(i, _)| u8::try_from(i + 1).ok())
                 .collect::<Vec<_>>(),
         );
-        run.set_value(value.clone());
+        run.set_value(value);
         let pos = |end| accesskit::TextPosition {
             node: run_id,
             character_index: char::decode_utf16(value.encode_utf16().take(end)).count(),

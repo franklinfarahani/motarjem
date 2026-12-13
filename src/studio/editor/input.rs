@@ -1,18 +1,23 @@
 //! In-app caption field. Cosmic Text owns shaping, hit testing, selection and
 //! movement. GPUI sends Windows text input and IME ranges in UTF-16 units.
-use super::*;
+use super::CaptionDraft;
+use crate::studio::{release_image, view::persian, windows::palette::colors};
 use cosmic_text::{
     Action as EditAction, Attrs, Buffer, Color, Cursor, Edit, Editor, Family, Metrics, Motion,
     Selection, Shaping,
 };
+use gpui::*;
 use image::{Frame, Rgba, RgbaImage};
+use motarjem::media;
 use std::ops::Range;
+use std::sync::Arc;
 
 pub struct CaptionInput {
+    pub(in crate::studio) draft: CaptionDraft,
     pub focus: FocusHandle,
     typesetter: persian::Typesetter,
     editor: Editor<'static>,
-    marked: Option<Range<usize>>,
+    pub(super) marked: Option<Range<usize>>,
     bounds: Bounds<Pixels>,
     image: Option<Arc<RenderImage>>,
     dirty: bool,
@@ -25,7 +30,7 @@ pub struct Changed;
 impl EventEmitter<Changed> for CaptionInput {}
 
 impl CaptionInput {
-    pub fn new(text: &str, cx: &mut Context<Self>) -> Self {
+    pub(in crate::studio) fn new(draft: CaptionDraft, cx: &mut Context<Self>) -> Self {
         let mut typesetter = persian::Typesetter::new();
         let mut buffer = Buffer::new(&mut typesetter.fonts, Metrics::new(44., 76.));
         buffer.set_text(
@@ -35,8 +40,9 @@ impl CaptionInput {
             Shaping::Advanced,
         );
         let mut editor = Editor::new(buffer);
-        editor.insert_string(&media::persian_digits(text), None);
+        editor.insert_string(&draft.cue.text, None);
         Self {
+            draft,
             focus: cx.focus_handle(),
             typesetter,
             editor,
@@ -50,7 +56,11 @@ impl CaptionInput {
         }
     }
 
-    pub fn value(&self) -> String {
+    pub fn value(&self) -> &str {
+        &self.draft.cue.text
+    }
+
+    fn buffer_text(&self) -> String {
         self.editor.with_buffer(|b| {
             b.lines
                 .iter()
@@ -91,7 +101,7 @@ impl CaptionInput {
         })
     }
 
-    pub(super) fn select(&mut self, range: Range<usize>) {
+    pub(in crate::studio) fn select(&mut self, range: Range<usize>) {
         self.editor.set_selection(if range.is_empty() {
             Selection::None
         } else {
@@ -100,7 +110,7 @@ impl CaptionInput {
         self.editor.set_cursor(self.cursor(range.end));
     }
 
-    pub(super) fn selected(&self) -> Range<usize> {
+    pub(in crate::studio) fn selected(&self) -> Range<usize> {
         let cur = self.editor.cursor();
         let (start, end) = self.editor.selection_bounds().unwrap_or((cur, cur));
         self.offset(start)..self.offset(end)
@@ -114,15 +124,16 @@ impl CaptionInput {
         self.redo.clear();
     }
 
-    pub(super) fn refresh(&mut self, changed: bool, cx: &mut Context<Self>) {
+    pub(in crate::studio) fn refresh(&mut self, changed: bool, cx: &mut Context<Self>) {
         self.dirty = true;
         if changed {
+            self.draft.cue.text = self.buffer_text();
             cx.emit(Changed);
         }
         cx.notify();
     }
 
-    pub(super) fn replace(
+    pub(in crate::studio) fn replace(
         &mut self,
         range: Option<Range<usize>>,
         text: &str,
@@ -236,7 +247,7 @@ impl CaptionInput {
         self.refresh(false, cx);
     }
 
-    pub(super) fn recolor(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::studio) fn recolor(&mut self, cx: &mut Context<Self>) {
         self.dirty = true;
         cx.notify();
     }
@@ -428,218 +439,5 @@ impl EntityInputHandler for CaptionInput {
         self.editor
             .with_buffer(|b| b.hit(f32::from(p.x) * 2., f32::from(p.y) * 2.))
             .map(|c| self.offset(c))
-    }
-}
-
-impl Studio {
-    pub(super) fn edit(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if self.busy {
-            return;
-        }
-        self.cancel_drag(cx);
-        self.stop();
-        self.selected = Some(index);
-        self.position = self.cues[index].start;
-        let input = cx.new(|cx| CaptionInput::new(&self.cues[index].text, cx));
-        cx.subscribe(&input, |s, _, _: &Changed, cx| {
-            s.pending_preview = Some(cx.spawn(async move |this, cx| {
-                cx.background_executor()
-                    .timer(Duration::from_millis(350))
-                    .await;
-                let _ = this.update(cx, |s, cx| {
-                    if s.draft.is_some() {
-                        s.preview(cx);
-                    }
-                });
-            }));
-        })
-        .detach();
-        cx.observe(&input, |_, _, cx| cx.notify()).detach();
-        window.focus(&input.read(cx).focus);
-        self.draft = Some((index, input));
-        self.busy = true;
-        self.status(Status(
-            "Clear the text to hide this caption.",
-            "برای پنهان کردن زیرنویس، متن را پاک کنید.",
-        ));
-        self.preview(cx);
-    }
-
-    pub(super) fn position_saved(&mut self) {
-        self.status(Status(
-            "Position saved for all captions.",
-            "موقعیت همهٔ زیرنویس‌ها ذخیره شد.",
-        ));
-    }
-
-    pub(super) fn finish_edit(&mut self, apply: bool, cx: &mut Context<Self>) {
-        let Some((i, input)) = self.draft.take() else {
-            return;
-        };
-        self.cancel_drag(cx);
-        let moved = self.position_changed();
-        if apply && moved && !self.save_position() {
-            // Both the text and position remain editable if the write failed.
-            self.draft = Some((i, input));
-            cx.notify();
-            return;
-        }
-        if !apply {
-            self.restore_position();
-        }
-        self.pending_preview = None;
-        self.busy = false;
-        input.update(cx, |input, cx| input.release(cx));
-        let text = input.read(cx).value().trim().to_string();
-        if apply && text != self.cues[i].text {
-            self.cues[i].text = text;
-            self.refresh_line(i, cx);
-            self.edited = true;
-            self.status(Status(
-                "Caption updated. Export MP4 or save SRT to keep your edits.",
-                "زیرنویس ویرایش شد. برای حفظ تغییرات، فایل MP4 یا SRT ذخیره کنید.",
-            ));
-        } else if apply && moved {
-            self.position_saved();
-        } else {
-            self.ready();
-        }
-        self.preview(cx);
-        cx.notify();
-    }
-
-    pub(super) fn edit_shortcut(&mut self, e: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
-        let Some((_, input)) = &self.draft else {
-            return false;
-        };
-        if input.read(cx).marked.is_some() {
-            return false;
-        }
-        match e.keystroke.key.as_str() {
-            "escape" => self.finish_edit(false, cx),
-            "enter" if e.keystroke.modifiers.control => self.finish_edit(true, cx),
-            _ => return false,
-        }
-        true
-    }
-
-    pub(super) fn editing(
-        &self,
-        index: usize,
-        input: Entity<CaptionInput>,
-        cx: &Context<Self>,
-    ) -> Div {
-        let cue = &self.cues[index];
-        let warning = self.caption_warning();
-        let position_changed = self.position_changed();
-        v_flex()
-            .flex_1()
-            .min_w_0()
-            .bg(rgb(colors().panel))
-            .p(px(20.))
-            .gap(px(14.))
-            .child(
-                h_flex()
-                    .justify_between()
-                    .when(self.prefs.fa, |v| v.flex_row_reverse())
-                    .child(self.text(
-                        self.tr("Edit caption", "ویرایش زیرنویس"),
-                        18.,
-                        colors().ink,
-                        250.,
-                    ))
-                    .child(
-                        div().text_sm().text_color(rgb(colors().soft)).child(
-                            self.number(&format!("{} – {}", clock(cue.start), clock(cue.end))),
-                        ),
-                    ),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .bg(rgb(colors().canvas))
-                    .rounded_lg()
-                    .border_1()
-                    .border_color(rgb(if warning.is_some() {
-                        colors().text(0xffd28a)
-                    } else {
-                        colors().accent
-                    }))
-                    .p(px(12.))
-                    .child(
-                        self.access
-                            .expose(
-                                "caption",
-                                accesskit::Role::MultilineTextInput,
-                                self.tr("Caption text", "متن زیرنویس"),
-                                input.clone(),
-                            )
-                            .caption(input, cx),
-                    ),
-            )
-            .when_some(warning, |v, message| {
-                v.child(
-                    self.access
-                        .expose(
-                            "caption-warning",
-                            accesskit::Role::Status,
-                            message,
-                            h_flex()
-                                .when(self.prefs.fa, |v| v.justify_end())
-                                .child(self.text(message, 14., colors().text(0xffd28a), 460.)),
-                        )
-                        .live(false),
-                )
-            })
-            .child(
-                h_flex()
-                    .when(self.prefs.fa, |v| v.justify_end())
-                    .child(self.text(
-                        if position_changed {
-                            self.tr(
-                                "Apply saves this position for all captions.",
-                                "با «اعمال»، این موقعیت برای همهٔ زیرنویس‌ها ذخیره می‌شود.",
-                            )
-                        } else {
-                            self.tr(
-                                "Moving this caption moves them all.",
-                                "با جابه‌جایی این زیرنویس، همهٔ زیرنویس‌ها جابه‌جا می‌شوند.",
-                            )
-                        },
-                        14.,
-                        if position_changed {
-                            colors().accent
-                        } else {
-                            colors().soft
-                        },
-                        460.,
-                    )),
-            )
-            .child(
-                h_flex()
-                    .justify_end()
-                    .gap_2()
-                    .when(self.prefs.fa, |v| v.flex_row_reverse())
-                    .child(
-                        self.button("cancel-edit", self.tr("Cancel", "لغو"), false, false)
-                            .ghost()
-                            .on_click(cx.listener(|s, _, w, cx| {
-                                s.finish_edit(false, cx);
-                                if s.draft.is_none() {
-                                    w.focus(&s.focus)
-                                }
-                            })),
-                    )
-                    .child(
-                        self.button("apply-edit", self.tr("Apply", "اعمال"), true, false)
-                            .on_click(cx.listener(|s, _, w, cx| {
-                                s.finish_edit(true, cx);
-                                if s.draft.is_none() {
-                                    w.focus(&s.focus)
-                                }
-                            })),
-                    ),
-            )
     }
 }
