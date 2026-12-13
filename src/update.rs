@@ -57,7 +57,7 @@ impl Feed {
 
     // Use the user's existing GitHub CLI session for private releases. No
     // token is read by the app, embedded in a binary or passed on a command line.
-    fn private_asset(&self, asset: &str) -> Result<Command> {
+    pub(crate) fn private_asset(&self, asset: &str) -> Result<Command> {
         let gh = ["ProgramFiles", "LOCALAPPDATA"]
             .into_iter()
             .filter_map(env::var_os)

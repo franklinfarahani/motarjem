@@ -68,20 +68,7 @@ impl Typesetter {
     }
 
     pub fn line(&mut self, text: &str, scale: f32, width: u32) -> (Arc<RenderImage>, f32) {
-        self.draw(text, false, scale, width * 2)
-    }
-
-    pub fn poster(&mut self) -> Arc<RenderImage> {
-        self.draw("سلام، به تهران خوش آمدید", true, 1., 720).0
-    }
-
-    fn draw(
-        &mut self,
-        text: &str,
-        centered: bool,
-        scale: f32,
-        width: u32,
-    ) -> (Arc<RenderImage>, f32) {
+        let width = width * 2;
         let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(38. * scale, 67. * scale));
         let mut buffer = buffer.borrow_with(&mut self.fonts);
         let wrap = width as f32 - 4.;
@@ -93,27 +80,13 @@ impl Typesetter {
         );
         buffer.shape_until_scroll(true);
         let height = (buffer.layout_runs().count().max(1) as f32 * 67. * scale).ceil() as u32;
-        let offset = if centered {
-            buffer
-                .layout_runs()
-                .next()
-                .map_or(0, |run| ((wrap - run.line_w) * 0.5) as i32)
-        } else {
-            0
-        };
         let mut image = RgbaImage::new(width, height);
-        // The poster previews video output, independent of the Windows theme.
-        let ink = if centered {
-            0xf4f6ff
-        } else {
-            super::colors().ink
-        };
+        let ink = super::colors().ink;
         buffer.draw(
             &mut self.cache,
             Color::rgb((ink >> 16) as u8, (ink >> 8) as u8, ink as u8),
             |x, y, _, _, c| {
-                if let Some(pixel) = image.get_pixel_mut_checked((x + 2 - offset) as u32, y as u32)
-                {
+                if let Some(pixel) = image.get_pixel_mut_checked((x + 2) as u32, y as u32) {
                     *pixel = Rgba([c.b(), c.g(), c.r(), c.a().max(pixel.0[3])]);
                 }
             },
@@ -163,17 +136,5 @@ mod tests {
         let wide = t.line(&long, 1., 720).1;
         assert!(narrow > wide && wide > height);
         assert!(t.line(&long, 1.5, 432).1 > narrow);
-        let poster = t.poster();
-        let pixels = poster
-            .as_bytes(0)
-            .unwrap()
-            .chunks_exact(4)
-            .enumerate()
-            .filter(|(_, p)| p[3] > 0)
-            .map(|(i, _)| i % 720)
-            .collect::<Vec<_>>();
-        assert!(
-            (700..740).contains(&(pixels.iter().min().unwrap() + pixels.iter().max().unwrap()))
-        );
     }
 }

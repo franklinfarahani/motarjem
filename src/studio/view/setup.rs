@@ -1,8 +1,5 @@
 use super::{ScrollRow, scroll_area};
-use crate::studio::{
-    LANGUAGES, Source, Studio, Tab,
-    windows::{accessibility, palette::colors},
-};
+use crate::studio::{LANGUAGES, Source, Studio, Tab, windows::palette::colors};
 use gpui::{prelude::FluentBuilder, *};
 use gpui_component::{IconName, Sizable, button::ButtonVariants, h_flex, v_flex};
 use motarjem::{
@@ -11,14 +8,6 @@ use motarjem::{
 };
 
 impl Studio {
-    fn font_button(&self, cx: &Context<Self>) -> accessibility::Control {
-        self.button("font", &self.prefs.font, false, self.busy)
-            .icon(IconName::ALargeSmall)
-            .small()
-            .ghost()
-            .on_click(cx.listener(|s, _, w, cx| s.switch(Tab::Fonts, w, cx)))
-    }
-
     fn inline_size(&self, size: &str) -> String {
         if self.prefs.fa {
             format!("\u{2066}{size}\u{2069}")
@@ -36,7 +25,8 @@ impl Studio {
         for id in missing {
             let (name, _, _) = self.pack_info(id);
             let role = match id.as_str() {
-                "python" => self.tr("Caption tool", "ابزار زیرنویس"),
+                "caption" => self.tr("Caption tool", "ابزار زیرنویس"),
+                "video" => self.tr("Audio decoding", "رمزگشایی صدا"),
                 _ if Self::is_translator(id) => self.tr("Translation", "ترجمه"),
                 _ => self.tr("Speech to text", "گفتار به متن"),
             };
@@ -65,86 +55,180 @@ impl Studio {
         list
     }
 
-    fn video_setup(&self, body: Div, cx: &Context<Self>) -> Div {
-        let opening = self.video.is_none();
-        let (title, intro, action) = if opening {
-            (
-                self.tr("Add Farsi captions", "ساخت زیرنویس فارسی"),
-                self.tr(
-                    "Open a video or drop it here. Export a vertical MP4 with captions or save a separate subtitle file (SRT).",
-                    "ویدیو را باز کنید یا اینجا رها کنید. ویدیوی عمودی با زیرنویس (MP4) یا فایل جداگانهٔ زیرنویس (SRT) ذخیره کنید.",
-                ),
-                self.tr("Open video", "باز کردن ویدیو").to_owned(),
-            )
-        } else {
-            (
-                self.tr("Set up video playback", "راه‌اندازی پخش ویدیو"),
-                self.tr(
-                    "Download FFmpeg to preview your video and export it with captions.",
-                    "برای پیش‌نمایش و ذخیرهٔ ویدیو با زیرنویس، FFmpeg را دانلود کنید.",
-                ),
-                format!(
-                    "{}  •  {}",
-                    self.tr("Download FFmpeg", "دانلود FFmpeg"),
-                    self.inline_size(&amount(size_of("video"))),
-                ),
-            )
-        };
-        let body = body.px(px(32.));
-        body.child(
-            v_flex()
-                .gap_3()
-                .when(self.prefs.fa, |v| v.items_end())
-                .child(self.access.expose(
-                    "video-setup-title",
-                    accesskit::Role::Heading,
+    pub(super) fn video_setup(&self, window: &Window, cx: &Context<Self>) -> Div {
+        if self.video.is_none() {
+            return self.video_drop_zone(cx);
+        }
+
+        let title = self.tr("Set up video playback", "راه‌اندازی پخش ویدیو");
+        let intro = self.tr(
+            "Download FFmpeg to preview your video and export it with captions.",
+            "برای پیش‌نمایش و ذخیرهٔ ویدیو با زیرنویس، FFmpeg را دانلود کنید.",
+        );
+        let scale = self.scale();
+        let palette = colors();
+        let compact = f32::from(window.viewport_size().height) < 520. * scale;
+        let width = 480. * scale;
+        let header = v_flex()
+            .gap(px(4. * scale))
+            .when(self.prefs.fa, |v| v.items_end())
+            .child(self.access.expose(
+                "video-setup-title",
+                accesskit::Role::Heading,
+                title,
+                div().font_weight(FontWeight::SEMIBOLD).child(self.text(
                     title,
-                    div().font_weight(FontWeight::SEMIBOLD).child(self.text(
-                        title,
-                        25.,
-                        colors().ink,
-                        465.,
-                    )),
-                ))
-                .child(self.access.expose(
-                    "video-setup-intro",
-                    accesskit::Role::Label,
-                    intro,
-                    self.text(intro, 15., colors().soft, 440.),
+                    19.,
+                    palette.ink,
+                    width,
                 )),
-        )
-        .child(
-            self.button("go", &action, true, self.busy)
-                .large()
-                .h(px(42. * self.scale()))
-                .when(opening, |b| b.icon(IconName::FolderOpen))
-                .loading(self.busy)
-                .on_click(cx.listener(move |s, _, w, cx| {
-                    if opening {
-                        s.browse(w, cx)
-                    } else {
-                        s.install(s.db.plan_package("video"), None, cx)
-                    }
-                })),
-        )
-        .when(opening, |v| {
-            v.child(
-                h_flex()
-                    .when(self.prefs.fa, |v| v.justify_end())
-                    .child(self.text(
-                        self.tr(
-                            "MP4, MOV, MKV, WebM and more",
-                            "پشتیبانی از MP4، MOV، MKV و WebM",
-                        ),
-                        14.,
-                        colors().soft,
-                        450.,
-                    )),
+            ))
+            .child(self.access.expose(
+                "video-setup-intro",
+                accesskit::Role::Label,
+                intro,
+                self.text(intro, 14., palette.soft, width),
+            ));
+        let action = format!(
+            "{}  •  {}",
+            self.tr("Download FFmpeg", "دانلود FFmpeg"),
+            self.inline_size(&amount(size_of("video"))),
+        );
+        let download = self
+            .button("go", &action, true, self.busy)
+            .large()
+            .h(px(42. * scale))
+            .loading(self.busy)
+            .on_click(cx.listener(|s, _, _, cx| s.install(s.db.plan_package("video"), None, cx)));
+        v_flex()
+            .flex_1()
+            .min_h_0()
+            .items_center()
+            .justify_center()
+            .px(px(20.))
+            .child(
+                v_flex()
+                    .w(px(536. * scale))
+                    .max_w_full()
+                    .p(px(if compact { 16. } else { 26. * scale }))
+                    .gap(px(if compact { 10. } else { 22. * scale }))
+                    .rounded(px(14. * scale))
+                    .bg(rgb(palette.panel))
+                    .border_1()
+                    .border_color(rgb(palette.edge))
+                    .child(header)
+                    .child(download),
             )
-        })
     }
 
-    pub(super) fn controls(&self, window: &Window, needs_tools: bool, cx: &Context<Self>) -> Div {
+    fn video_drop_zone(&self, cx: &Context<Self>) -> Div {
+        let scale = self.scale();
+        let palette = colors();
+        let title = self.tr("Add Farsi captions", "ساخت زیرنویس فارسی");
+        let prompt = self.tr(
+            "Drag and drop a video here to get started.",
+            "برای شروع، ویدیو را اینجا بکشید و رها کنید.",
+        );
+        let formats = "MP4, MOV, MKV, WebM, M4V, AVI, MTS";
+        let icon = h_flex()
+            .size(px(42. * scale))
+            .justify_center()
+            .rounded(px(11. * scale))
+            .bg(rgb(palette.secondary))
+            .when(!self.busy, |v| {
+                v.group_hover("open-video", move |v| v.bg(rgb(palette.hover)))
+            })
+            .child(
+                svg()
+                    .path("upload.svg")
+                    .size(px(21. * scale))
+                    .text_color(rgb(palette.ink)),
+            );
+        let instructions = v_flex()
+            .items_center()
+            .gap(px(5. * scale))
+            .child(self.access.expose(
+                "video-setup-title",
+                accesskit::Role::Heading,
+                title,
+                div().font_weight(FontWeight::SEMIBOLD).child(self.text(
+                    title,
+                    19.,
+                    palette.ink,
+                    460. * scale,
+                )),
+            ))
+            .child(self.access.expose(
+                "drop-prompt",
+                accesskit::Role::Label,
+                prompt,
+                self.text(prompt, 15., palette.soft, 460. * scale),
+            ));
+        let open = self
+            .button(
+                "go",
+                self.tr("Open video", "باز کردن ویدیو"),
+                true,
+                self.busy,
+            )
+            .h(px(36. * scale))
+            .px(px(18. * scale))
+            .on_click(cx.listener(|s, _, w, cx| {
+                cx.stop_propagation();
+                s.browse(w, cx);
+            }));
+        let content = v_flex()
+            .id("video-drop-zone")
+            .group("open-video")
+            .items_center()
+            .gap(px(16. * scale))
+            .px(px(24. * scale))
+            .when(!self.busy, |v| {
+                v.cursor_pointer()
+                    .on_click(cx.listener(|s, _, w, cx| s.browse(w, cx)))
+            })
+            .child(icon)
+            .child(instructions)
+            .child(open)
+            .child(
+                self.access.expose(
+                    "video-formats",
+                    accesskit::Role::Label,
+                    formats,
+                    div()
+                        .text_size(px(13. * scale))
+                        .text_color(rgb(palette.soft))
+                        .child(formats),
+                ),
+            );
+
+        // The root handles file drops. Highlight the workspace without moving its contents.
+        v_flex()
+            .flex_1()
+            .min_h_0()
+            .items_center()
+            .justify_center()
+            .m(px(12.))
+            .rounded(px(10.))
+            .border_2()
+            .border_dashed()
+            .border_color(transparent_black())
+            .when(!self.busy, |v| {
+                v.group("video-workspace")
+                    .drag_over::<ExternalPaths>(move |v, _, _, _| {
+                        v.bg(rgb(palette.selected)).border_color(rgb(palette.focus))
+                    })
+            })
+            .child(content)
+    }
+
+    pub(super) fn controls(
+        &self,
+        window: &Window,
+        needs_tools: bool,
+        width: f32,
+        cx: &Context<Self>,
+    ) -> Div {
         let body = v_flex()
             .bg(rgb(colors().panel))
             .flex_1()
@@ -154,9 +238,9 @@ impl Studio {
             .justify_center()
             .gap_3();
         let ready = !self.cues.is_empty();
-        if self.video.is_none() || (needs_tools && !ready) {
-            return self.video_setup(body, cx);
-        }
+        let narrow = width - 32. < 340. * self.scale();
+        // Bound the number of cached Persian labels while resizing the center pane.
+        let label_width = (((width - 32.) / 32.).floor() * 32.).clamp(32., 560.);
         if !ready && self.source != Source::WithAudio {
             let message = match self.source {
                 Source::VideoOnly => self.tr(
@@ -186,7 +270,7 @@ impl Studio {
                                 true,
                                 self.busy,
                             )
-                            .large()
+                            .when(!narrow, |b| b.large())
                             .on_click(cx.listener(|s, _, w, cx| s.browse(w, cx))),
                         )
                     },
@@ -294,15 +378,18 @@ impl Studio {
         };
         let download_plan = self.db.plan_caption(&self.prefs, lang);
         let missing = &download_plan.packages;
+        let mut separate_size = None;
         let action = if needs_tools {
             self.tr("Open Tools", "رفتن به ابزارها").into()
         } else if !missing.is_empty() {
             let size = amount(download_plan.total_bytes);
-            format!(
-                "{}  •  {}",
-                self.tr("Download & generate", "دانلود و ساخت زیرنویس"),
-                self.inline_size(&size)
-            )
+            let label = self.tr("Download & generate", "دانلود و ساخت زیرنویس");
+            if narrow {
+                separate_size = Some(size);
+                label.to_owned()
+            } else {
+                format!("{label}  •  {}", self.inline_size(&size))
+            }
         } else if ready {
             self.tr("Generate captions again", "ساخت دوبارهٔ زیرنویس")
                 .into()
@@ -379,7 +466,7 @@ impl Studio {
                     "setup-language-hint",
                     accesskit::Role::Label,
                     &hint,
-                    self.text(&hint, 14., colors().soft, 560.),
+                    self.text(&hint, 14., colors().soft, label_width),
                 )),
         ));
         rows.push((
@@ -404,18 +491,38 @@ impl Studio {
         ));
         rows.push((
             "setup-action",
-            v_flex().child(
-                self.button("go", &action, !ready, self.busy)
-                    .when(!ready, |b| b.large().h(px(42. * self.scale())))
-                    .loading(self.busy && !ready)
-                    .on_click(cx.listener(move |s, _, w, cx| {
-                        if needs_tools {
-                            s.switch(Tab::Tools, w, cx)
-                        } else {
-                            s.generate(cx)
-                        }
-                    })),
-            ),
+            v_flex()
+                .gap(px(6.))
+                .when_some(separate_size, |v, size| {
+                    let label = format!(
+                        "{} • {}",
+                        self.tr("Download size", "حجم دانلود"),
+                        self.inline_size(&size)
+                    );
+                    v.child(
+                        self.access.expose(
+                            "setup-size",
+                            accesskit::Role::Label,
+                            &label,
+                            h_flex()
+                                .when(self.prefs.fa, |v| v.justify_end())
+                                .child(self.text(&label, 14., colors().soft, label_width)),
+                        ),
+                    )
+                })
+                .child(
+                    self.button("go", &action, !ready, self.busy)
+                        .when(!ready && !narrow, |b| b.large().h(px(42. * self.scale())))
+                        .when(narrow, |b| b.small().h(px(34. * self.scale())))
+                        .loading(self.busy && !ready)
+                        .on_click(cx.listener(move |s, _, w, cx| {
+                            if needs_tools {
+                                s.switch(Tab::Tools, w, cx)
+                            } else {
+                                s.generate(cx)
+                            }
+                        })),
+                ),
         ));
         if !needs_tools && !missing.is_empty() {
             let details = if self.show_download_details {
@@ -454,7 +561,6 @@ impl Studio {
                 .border_color(rgb(colors().edge))
                 .pt_2()
                 .when(self.prefs.fa, |v| v.flex_row_reverse())
-                .child(self.font_button(cx))
                 .child(
                     self.button("change-model", self.tr("Models", "مدل‌ها"), false, self.busy)
                         .small()
@@ -471,7 +577,7 @@ impl Studio {
             .min_w_0()
             .min_h_0()
             .overflow_y_scroll()
-            .px_4()
+            .px(px(16.))
             .py(px(if compact { 12. } else { 24. }))
             .children(rows.into_iter().enumerate().map(|(index, (id, row))| {
                 ScrollRow {

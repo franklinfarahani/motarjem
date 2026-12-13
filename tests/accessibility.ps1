@@ -129,6 +129,14 @@ function Wait-Position([double]$Target) {
     }
 }
 
+function Wait-HexColor([ValuePattern]$Field, [string]$Expected) {
+    $deadline = [DateTime]::UtcNow.AddSeconds(5)
+    while ($Field.Current.Value -ne $Expected) {
+        if ([DateTime]::UtcNow -ge $deadline) { throw "Expected $Expected, got $($Field.Current.Value)" }
+        Start-Sleep -Milliseconds 50
+    }
+}
+
 function Test-Studio([string]$Video, [switch]$Invalid) {
     $compact = $Video -and !$Invalid
     $start = [Diagnostics.ProcessStartInfo]::new((Resolve-Path -LiteralPath $Executable).Path)
@@ -185,14 +193,27 @@ function Test-Studio([string]$Video, [switch]$Invalid) {
                 $maximum = $range.Current.Maximum
                 Wait-Position (@{36 = 0; 39 = [Math]::Min(1.0, $maximum); 35 = $maximum}[$key])
             }
-            Toggle-Control 'Style'
             $null = Wait-Control 'Reset position for all captions'
-            Toggle-Control 'Style'
+            Toggle-Control 'Caption color'
+            $hex = (Wait-Control 'Hex color').GetCurrentPattern([ValuePattern]::Pattern)
+            $hex.SetValue('#25BD97')
+            Wait-HexColor $hex '#25BD97'
+            Toggle-Control 'Gold'
+            Wait-HexColor $hex '#FFDE45'
+            Toggle-Control 'Caption color'
             if ($hasSystemTools -and (& ffprobe.exe -v error -select_streams a:0 -show_entries stream=index -of csv=p=0 $Video)) {
                 Test-Setup
             }
         } else {
             $null = Wait-Control 'Add Farsi captions'
+            $prompt = Wait-Control 'Drag and drop a video here to get started.'
+            $formats = Wait-Control 'MP4, MOV, MKV, WebM, M4V, AVI, MTS'
+            if ($prompt.Current.BoundingRectangle.Bottom -gt $open.Current.BoundingRectangle.Top -or
+                $open.Current.BoundingRectangle.Bottom -gt $formats.Current.BoundingRectangle.Top) {
+                throw 'Expected the Open video button between the instructions and formats'
+            }
+            $open.SetFocus()
+            Wait-Focus $open
             if (![System.Windows.Forms.SystemInformation]::HighContrast) {
                 Toggle-Control 'Light mode'
                 $mode = (Wait-Control 'Light mode').GetCurrentPattern([TogglePattern]::Pattern)
@@ -228,7 +249,16 @@ function Test-Studio([string]$Video, [switch]$Invalid) {
             $null = Wait-Control 'Available fonts'
             $null = Wait-Control 'Noto Sans Arabic • Selected • Built in'
             if ($hasSystemTools) {
+                # Model a previous install in the isolated UI test profile.
+                $legacy = Join-Path $profileDir.FullName 'Motarjem/v2/python'
+                $null = [IO.Directory]::CreateDirectory("$legacy/Lib/site-packages")
+                [IO.File]::WriteAllText("$legacy/.complete", 'v2')
+                [IO.File]::WriteAllText("$legacy/python312._pth", "python312.zip`n.`nLib\site-packages`nimport site`n")
+                foreach ($file in 'python.exe', 'python312.dll', 'python312.zip', 'python.cat', '_ssl.pyd') {
+                    [IO.File]::WriteAllText("$legacy/$file", 'fixture')
+                }
                 Toggle-Control 'Tools'
+                $null = Wait-Control 'Remove folder • Old Python runtime'
                 $label = Wait-Control 'FFmpeg • Installed • System'
                 if ($label.Current.ControlType -ne [ControlType]::Text) { throw 'Expected a read-only tool label' }
                 Invoke-Control 'فارسی'
@@ -239,6 +269,7 @@ function Test-Studio([string]$Video, [switch]$Invalid) {
             Invoke-Control 'Back to editor'
             Invoke-Control 'فارسی'
             $null = Wait-Control 'باز کردن ویدیو'
+            $null = Wait-Control 'برای شروع، ویدیو را اینجا بکشید و رها کنید.'
             Invoke-Control 'English'
             $null = Wait-Control 'Open video'
         }

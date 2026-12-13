@@ -1,4 +1,3 @@
-use super::PREVIEW_SHARE;
 use crate::studio::{Source, Studio, windows::palette::colors};
 use gpui::{prelude::FluentBuilder, *};
 use gpui_component::{IconName, h_flex, v_flex};
@@ -21,7 +20,7 @@ impl Studio {
         cx.notify();
     }
 
-    fn picture(&self, loaded: bool, needs_tools: bool, height: f32, cx: &Context<Self>) -> Div {
+    fn picture(&self, needs_tools: bool, height: f32, cx: &Context<Self>) -> Div {
         let width = height * 9. / 16.;
         let mut screen = div()
             .relative()
@@ -34,14 +33,7 @@ impl Studio {
             .flex()
             .items_center()
             .justify_center();
-        if !loaded {
-            // GPUI rasterizes embedded SVGs at 2x, giving the poster a 720×1280 texture.
-            screen = screen.child(
-                super::assets::artwork("tehran.svg")
-                    .size_full()
-                    .rounded_xl(),
-            );
-        } else if let Some(frame) = self.frame.clone() {
+        if let Some(frame) = self.frame.clone() {
             screen = screen.child(img(frame).size_full());
         } else {
             let loading = self.loading || self.source == Source::Checking || self.playing.is_some();
@@ -59,11 +51,15 @@ impl Studio {
         }
     }
 
-    pub(super) fn screen(&self, window: &Window, needs_tools: bool, cx: &Context<Self>) -> Div {
-        let loaded = self.video.is_some() && (!needs_tools || !self.cues.is_empty());
-        let compact = loaded
-            && !self.expanded
-            && f32::from(window.viewport_size().height) < 560. + 155. * self.scale();
+    pub(super) fn screen(
+        &self,
+        window: &Window,
+        needs_tools: bool,
+        width: f32,
+        cx: &Context<Self>,
+    ) -> Div {
+        let compact =
+            !self.expanded && f32::from(window.viewport_size().height) < 560. + 155. * self.scale();
         // Fit the frame to the space left after layout, including wrapped status messages.
         // The image and its drag target share the same 9:16 bounds.
         let studio = cx.entity();
@@ -77,8 +73,7 @@ impl Studio {
                     {
                         s.preview_size = size;
                     }
-                    s.picture(loaded, needs_tools, height, cx)
-                        .into_any_element()
+                    s.picture(needs_tools, height, cx).into_any_element()
                 });
                 frame.prepaint_as_root(
                     bounds.center() - point(size.width / 2., size.height / 2.),
@@ -93,11 +88,9 @@ impl Studio {
         .flex_1()
         .min_w_0()
         .h_full();
-        let side = compact && self.show_style;
-        let padding = if compact { 10. } else { 16. };
+        let padding = if compact || width < 360. { 10. } else { 16. };
         let player_width = (300. * self.scale()).clamp(384., 480.);
-        let narrow = !self.expanded
-            && f32::from(window.viewport_size().width) * PREVIEW_SHARE - 2. * padding < 440.;
+        let narrow = !self.expanded && width - 2. * padding < 440.;
         let player = v_flex()
             .flex_none()
             .w(px(player_width))
@@ -118,18 +111,8 @@ impl Studio {
                     .on_click(cx.listener(|s, _, w, cx| s.toggle_preview(w, cx))),
                 )
             })
-            .when(loaded, |v| v.child(self.playback(narrow, cx)))
-            .when(loaded && self.show_style && !side, |v| {
-                v.child(self.inspector(false, cx))
-            });
-        let stage = h_flex()
-            .flex_1()
-            .w_full()
-            .min_h_0()
-            .gap(px(14.))
-            .when(self.prefs.fa, |v| v.flex_row_reverse())
-            .child(picture)
-            .when(side, |v| v.child(self.inspector(true, cx)));
+            .child(self.playback(narrow, cx));
+        let stage = h_flex().flex_1().w_full().min_h_0().child(picture);
         if self.expanded {
             return h_flex()
                 .flex_1()
@@ -145,20 +128,12 @@ impl Studio {
                 .child(player);
         }
         v_flex()
-            .w(relative(PREVIEW_SHARE))
+            .w(px(width))
             .flex_none()
             .items_center()
             .p(px(padding))
             .gap(px(if compact { 6. } else { 10. }))
             .child(stage)
-            .when(!loaded, |v| {
-                v.child(self.text(
-                    self.tr("Sample video • 9:16", "نمونهٔ ویدیو • ۹:۱۶"),
-                    14.,
-                    colors().soft,
-                    340.,
-                ))
-            })
-            .when(loaded, |v| v.child(player))
+            .child(player)
     }
 }

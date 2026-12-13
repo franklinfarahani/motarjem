@@ -26,16 +26,33 @@ pub(super) struct CachedLine {
     used: bool,
 }
 
-const PREVIEW_SHARE: f32 = 0.44;
+// Size all three panes together so wrapped transcript images match the list.
+struct Workspace {
+    preview: f32,
+    inspector: f32,
+    center: f32,
+    transcript: u32,
+}
+
+impl Workspace {
+    fn new(width: f32) -> Self {
+        let inspector = (width * 0.22).clamp(252., 304.);
+        let available = width - inspector;
+        let preview = available * 0.44;
+        // Bucket the wrap width to avoid rerasterizing every cue on every resize pixel.
+        let center = available - preview;
+        let text = (center - 76.) as u32;
+        Self {
+            preview,
+            inspector,
+            center,
+            transcript: (text / 48 * 48).clamp(48, 720),
+        }
+    }
+}
 
 fn contains_arabic(text: &str) -> bool {
     text.chars().any(|c| ('\u{0600}'..='\u{06ff}').contains(&c))
-}
-
-// Shape at bounded widths so resizing does not rerasterize every cue on every pixel.
-fn transcript_width(window_width: f32) -> u32 {
-    let available = window_width * (1. - PREVIEW_SHARE) - 72.;
-    (available as u32 / 48 * 48).clamp(48, 720)
 }
 
 // GPUI tabs through clipped buttons too. Bring their row into view on entry,
@@ -287,12 +304,23 @@ impl Studio {
                     .min_w_0()
                     .gap_3()
                     .child(assets::artwork("motarjem.svg").size(px(30.)).flex_none())
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child(self.text(
-                        self.tr("Motarjem", "مترجم"),
-                        16.,
-                        colors().ink,
-                        180.,
-                    )))
+                    .child(
+                        h_flex()
+                            .flex_none()
+                            .gap(px(6. * self.scale()))
+                            .child(div().font_weight(FontWeight::SEMIBOLD).child(self.text(
+                                self.tr("Motarjem", "مترجم"),
+                                16.,
+                                colors().ink,
+                                180.,
+                            )))
+                            .child(
+                                div()
+                                    .text_size(px(13. * self.scale()))
+                                    .text_color(rgb(colors().soft))
+                                    .child(concat!("v", env!("CARGO_PKG_VERSION"))),
+                            ),
+                    )
                     .when_some(
                         self.video.as_ref().and_then(|p| p.file_name()),
                         |v, name| {
@@ -318,6 +346,19 @@ impl Studio {
             .border_b_1()
             .border_color(rgb(colors().edge))
             .when(self.prefs.fa, |v| v.flex_row_reverse())
+            .when(!studio, |v| {
+                v.child(
+                    self.button(
+                        "back-to-editor",
+                        self.tr("Back to editor", "بازگشت به ویرایشگر"),
+                        false,
+                        self.busy,
+                    )
+                    .ghost()
+                    .icon(self.back_icon())
+                    .on_click(cx.listener(|s, _, w, cx| s.switch(Tab::Studio, w, cx))),
+                )
+            })
             .when(studio && self.video.is_some(), |v| {
                 v.child(
                     self.button(
@@ -365,26 +406,18 @@ impl Studio {
                         cx.notify()
                     })),
             )
-            .child(
-                self.button(
-                    "downloads",
-                    if studio {
-                        self.tr("Downloads", "دانلودها")
-                    } else {
-                        self.tr("Back to editor", "بازگشت به ویرایشگر")
-                    },
-                    false,
-                    self.busy,
+            .when(studio, |v| {
+                v.child(
+                    self.button(
+                        "downloads",
+                        self.tr("Downloads", "دانلودها"),
+                        false,
+                        self.busy,
+                    )
+                    .icon(IconName::Settings2)
+                    .on_click(cx.listener(|s, _, w, cx| s.switch(Tab::Models, w, cx))),
                 )
-                .icon(if studio {
-                    IconName::Settings2
-                } else {
-                    self.back_icon()
-                })
-                .on_click(cx.listener(move |s, _, w, cx| {
-                    s.switch(if studio { Tab::Models } else { Tab::Studio }, w, cx)
-                })),
-            )
+            })
             .when(studio && !self.cues.is_empty(), |v| {
                 v.child(
                     self.button(
@@ -517,7 +550,11 @@ impl Render for Studio {
         if window.focused(cx).is_none() {
             window.focus(&self.focus);
         }
-        let width = transcript_width(window.viewport_size().width.into());
+        let needs_tools =
+            self.tab == Tab::Studio && self.video.is_some() && !self.db.ready("video");
+        let setup = self.cues.is_empty() && (self.video.is_none() || needs_tools);
+        let panes = Workspace::new(window.viewport_size().width.into());
+        let width = panes.transcript;
         if width != self.line_width && self.tab == Tab::Studio && !self.expanded {
             self.line_width = width;
             self.refresh_lines(cx);
@@ -554,6 +591,18 @@ impl Render for Studio {
                     s.cancel_drag(cx);
                     cx.stop_propagation();
                     return;
+                }
+                if s.tab == Tab::Studio && !s.busy && !s.expanded {
+                    if s.fill.open && e.keystroke.key == "escape" {
+                        s.finish_fill(cx);
+                        s.fill.close();
+                        cx.notify();
+                        cx.stop_propagation();
+                        return;
+                    }
+                    if s.fill.editing_hex(w, cx) && !e.keystroke.modifiers.control {
+                        return;
+                    }
                 }
                 if s.tab == Tab::Studio
                     && s.draft.is_none()
@@ -592,39 +641,48 @@ impl Render for Studio {
                 }
                 cx.stop_propagation();
             }))
-            .on_mouse_move(cx.listener(|s, e: &MouseMoveEvent, _, cx| s.drag_move(e, cx)))
-            .capture_any_mouse_up(cx.listener(|s, e: &MouseUpEvent, _, cx| {
+            .on_mouse_move(cx.listener(|s, e: &MouseMoveEvent, w, cx| {
+                s.drag_move(e, cx);
+                if e.dragging() {
+                    s.move_fill(e.position, false, w, cx);
+                } else {
+                    s.finish_fill(cx);
+                }
+            }))
+            .capture_any_mouse_up(cx.listener(|s, e: &MouseUpEvent, w, cx| {
                 if e.button == MouseButton::Left {
+                    s.move_fill(e.position, true, w, cx);
                     s.end_drag(e.position, cx)
                 }
             }))
             .on_mouse_up_out(
                 MouseButton::Left,
-                cx.listener(|s, e: &MouseUpEvent, _, cx| s.end_drag(e.position, cx)),
+                cx.listener(|s, e: &MouseUpEvent, w, cx| {
+                    s.move_fill(e.position, true, w, cx);
+                    s.end_drag(e.position, cx);
+                }),
             )
             .child(self.title_bar(title_height))
             .when(!self.expanded, |v| v.child(self.header(cx)))
-            .child(if self.tab == Tab::Studio {
-                let needs_tools = self.video.is_some() && !self.db.ready("video");
+            .child(if self.tab != Tab::Studio {
+                self.downloads(window.viewport_size(), cx)
+            } else if setup {
+                self.video_setup(window, cx)
+            } else {
                 div()
                     .flex()
                     .flex_row()
-                    .when(self.prefs.fa, |v| v.flex_row_reverse())
                     .flex_1()
                     .min_h_0()
-                    .child(self.screen(window, needs_tools, cx))
+                    .child(self.screen(window, needs_tools, panes.preview, cx))
                     .when(!self.expanded, |v| {
                         v.child(if let Some(input) = &self.draft {
                             self.editing(input.clone(), cx)
                         } else {
-                            self.controls(window, needs_tools, cx)
+                            self.controls(window, needs_tools, panes.center, cx)
                         })
+                        .child(self.inspector(panes.inspector, cx))
                     })
-            } else {
-                self.downloads(
-                    f32::from(window.viewport_size().height) < 545. * self.scale(),
-                    cx,
-                )
             })
             .child(
                 self.access

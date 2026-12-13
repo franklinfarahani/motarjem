@@ -61,9 +61,10 @@ struct Studio {
     focus: FocusHandle,
     search: Entity<InputState>,
     installed_only: bool,
+    legacy_python: bool,
     show_setup: bool,
     show_download_details: bool,
-    show_style: bool,
+    inspector_scroll: ScrollHandle,
     expanded: bool,
     line_width: u32,
     progress: Option<(Arc<Progress>, u64)>,
@@ -71,7 +72,7 @@ struct Studio {
     video: Option<PathBuf>,
     language: usize,
     crop: bool,
-    yellow: bool,
+    fill: inspector::FillPicker,
     cues: Vec<Cue>,
     timeline: Timeline,
     draft: Option<Entity<editor::CaptionInput>>,
@@ -80,7 +81,6 @@ struct Studio {
     labels: RefCell<LabelCache>,
     lines: HashMap<usize, view::CachedLine>,
     row_focus: Vec<FocusHandle>,
-    sample: Arc<RenderImage>,
     frame: Option<Arc<RenderImage>>,
     overlay: Option<inspector::Overlay>,
     drag: Option<inspector::Drag>,
@@ -117,6 +117,7 @@ impl Studio {
         cx.observe_window_activation(window, |s, window, cx| {
             if !window.is_window_active() {
                 s.cancel_drag(cx);
+                s.finish_fill(cx);
             }
         })
         .detach();
@@ -154,8 +155,6 @@ impl Studio {
         let db = Library::local();
         let prefs = db.load();
         palette::init(&prefs, cx);
-        let mut typesetter = persian::Typesetter::new();
-        let sample = typesetter.poster();
         let search = cx.new(|cx| InputState::new(window, cx));
         cx.subscribe(&search, |s, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
@@ -170,14 +169,15 @@ impl Studio {
             db,
             prefs,
             crop: false,
-            yellow: false,
+            fill: inspector::FillPicker::new(window, cx),
             tab: Tab::Studio,
             focus: cx.focus_handle(),
             search,
             installed_only: false,
+            legacy_python: false,
             show_setup: false,
             show_download_details: false,
-            show_style: false,
+            inspector_scroll: ScrollHandle::new(),
             expanded: false,
             line_width: 480,
             progress: None,
@@ -188,11 +188,10 @@ impl Studio {
             timeline: Timeline::default(),
             draft: None,
             pending_preview: None,
-            typesetter: RefCell::new(typesetter),
+            typesetter: RefCell::new(persian::Typesetter::new()),
             labels: RefCell::default(),
             lines: HashMap::new(),
             row_focus: vec![],
-            sample,
             frame: None,
             overlay: None,
             drag: None,

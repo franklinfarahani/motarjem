@@ -56,7 +56,8 @@ impl Studio {
         self.revision += 1;
         self.clear_frame(cx);
         self.expanded = false;
-        self.show_style = false;
+        self.fill.close();
+        self.inspector_scroll.set_offset(Default::default());
         self.show_download_details = false;
         self.setup_scroll.set_offset(Default::default());
         self.source = Source::Unchecked;

@@ -26,7 +26,7 @@ impl DownloadPlan {
     /// A local model folder cannot provide the caption tool needed for conversion.
     pub fn requires_caption_tool(&self) -> bool {
         matches!(&self.after, AfterInstall::Choose(id) if needs_conversion(id))
-            && self.packages.iter().any(|id| id == "python")
+            && self.packages.iter().any(|id| id == "caption")
     }
 }
 
@@ -35,12 +35,15 @@ impl Library {
         self.plan_caption(prefs, lang).packages
     }
     pub fn plan_caption(&self, prefs: &Settings, lang: &str) -> DownloadPlan {
-        let missing = prefs
+        let mut missing: Vec<String> = prefs
             .caption_packages(lang)
             .into_iter()
             .filter(|id| !self.ready(id))
             .map(str::to_owned)
             .collect();
+        if self.program("ffmpeg").is_none() {
+            missing.push("video".into());
+        }
         DownloadPlan::new(missing, AfterInstall::Generate)
     }
 
@@ -52,8 +55,8 @@ impl Library {
         };
         let mut packages = Vec::new();
         if !self.ready(id) {
-            if needs_conversion(id) && !self.ready("python") {
-                packages.push("python".into());
+            if needs_conversion(id) && !self.ready("caption") {
+                packages.push("caption".into());
             }
             packages.push(id.to_owned());
         }

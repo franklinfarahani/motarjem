@@ -216,7 +216,7 @@ impl Settings {
     }
 
     pub fn caption_packages(&self, lang: &str) -> Vec<&str> {
-        let mut packages = vec!["python", self.speech_for(lang)];
+        let mut packages = vec!["caption", self.speech_for(lang)];
         if lang != "fa" {
             packages.push(self.translator_for(lang));
         }

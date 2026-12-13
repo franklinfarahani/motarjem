@@ -3,6 +3,7 @@ use super::{Studio, Tab, view, windows::dialogs};
 use gpui::*;
 use gpui_component::Root;
 use motarjem::{
+    catalog::MODELS,
     library::{FONTS, Library, NOTO},
     media::Cue,
 };
@@ -11,6 +12,30 @@ use std::time::Duration;
 #[::core::prelude::v1::test]
 #[ignore = "exercises native GPUI and DirectWrite on Windows"]
 fn render_windows_studio() {
+    // Post to the hidden window without moving the system pointer.
+    fn pointer_gesture(w: &Window, start: Point<Pixels>, end: Point<Pixels>) {
+        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        use windows_sys::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
+        let RawWindowHandle::Win32(handle) = HasWindowHandle::window_handle(w).unwrap().as_raw()
+        else {
+            unreachable!()
+        };
+        for (msg, buttons, p) in [
+            (WM_MOUSEMOVE, 0, start),
+            (WM_LBUTTONDOWN, 1, start),
+            (WM_MOUSEMOVE, 1, end),
+            (WM_LBUTTONUP, 0, end),
+        ] {
+            let x = (f32::from(p.x) * w.scale_factor()).round() as isize;
+            let y = (f32::from(p.y) * w.scale_factor()).round() as isize;
+            unsafe {
+                assert_ne!(
+                    PostMessageW(handle.hwnd.get() as HWND, msg, buttons, x | (y << 16)),
+                    0
+                );
+            }
+        }
+    }
     fn press(key: &str, w: &mut Window, cx: &mut App) {
         w.dispatch_keystroke(Keystroke::parse(key).unwrap(), cx);
     }
@@ -102,6 +127,23 @@ fn render_windows_studio() {
                         w.draw(cx).clear();
                     })
                     .unwrap();
+                if tab == Tab::Models {
+                    let scroll = studio.read(cx).packs_scroll.clone();
+                    // Skip the two section headings, including the one before translation models.
+                    let speech = MODELS
+                        .iter()
+                        .filter(|model| !Studio::is_translator(model.id))
+                        .count();
+                    let height = scroll.bounds_for_item(1).unwrap().size.height;
+                    for i in 0..MODELS.len() {
+                        let index = i + 1 + usize::from(i >= speech);
+                        let bounds = scroll.bounds_for_item(index).unwrap();
+                        assert_eq!(
+                            bounds.size.height, height,
+                            "Model row {i} at {zoom}% (fa={fa})"
+                        );
+                    }
+                }
                 if tab == Tab::Fonts && fa && zoom == 150 {
                     AnyWindowHandle::from(window)
                         .update(cx, |_, w, cx| {
@@ -158,12 +200,24 @@ fn render_windows_studio() {
             AnyWindowHandle::from(window)
                 .update(cx, |_, w, cx| {
                     studio.update(cx, |s, cx| {
-                        s.show_style = true;
+                        s.fill.open = true;
                         cx.notify();
                     });
                     w.refresh();
                     w.draw(cx).clear();
-                    assert!(studio.read(cx).preview_size.height >= px(285.));
+                    assert_eq!(studio.read(cx).preview_size, regular);
+                    studio.update(cx, |s, cx| s.fill.check_field(w, cx));
+                    let inspector = studio.read(cx).inspector_scroll.bounds();
+                    assert!(inspector.left() > bounds.right());
+                    assert!((inspector.right() - viewport.width).abs() < px(1.));
+                    let expected = (viewport.width * 0.22).clamp(px(252.), px(304.));
+                    assert!((inspector.size.width + px(1.) - expected).abs() < px(1.));
+                    assert!(
+                        studio.read(cx).transcript_scroll.viewport_bounds().right()
+                            <= inspector.left()
+                    );
+                    press("escape", w, cx);
+                    assert!(!studio.read(cx).fill.open);
                     studio.update(cx, |s, cx| s.toggle_preview(w, cx));
                     w.refresh();
                     w.draw(cx).clear();
@@ -171,7 +225,6 @@ fn render_windows_studio() {
                     press("escape", w, cx);
                     assert!(!studio.read(cx).expanded);
                     studio.update(cx, |s, cx| {
-                        s.show_style = false;
                         s.video = None;
                         s.edit(0, w, cx);
                     });
@@ -306,13 +359,13 @@ fn render_windows_studio() {
                     s.timeline.set_duration(10_000, &s.cues);
                     s.refresh_lines(cx);
                 });
-                use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-                use windows_sys::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
-                // Post to the hidden test window so messages run after GPUI
-                // releases its app borrow. No global pointer movement.
+
                 studio.update(cx, |s, cx| {
                     s.video = None;
                     s.check_draft_placement(w, cx);
+                    // Simulate a playing frame with a visible cue, without starting a decoder.
+                    s.timeline.select_cue(0, &s.cues);
+                    s.frame = Some(s.typesetter.borrow_mut().line(&s.cues[0].text, 1., 360).0);
                     s.edited = true;
                     s.prefs.caption_x = 50;
                     s.prefs.caption_y = 75;
@@ -320,28 +373,14 @@ fn render_windows_studio() {
                 });
                 w.refresh();
                 w.draw(cx).clear();
-                let start = studio.read(cx).caption_handle.bounds().center();
+                let handle_bounds = studio.read(cx).caption_handle.bounds();
+                assert!(
+                    handle_bounds.size.width > px(0.),
+                    "Missing caption drag target"
+                );
+                let start = handle_bounds.center();
                 let end = start + point(px(20.), px(-35.));
-                let RawWindowHandle::Win32(handle) =
-                    HasWindowHandle::window_handle(w).unwrap().as_raw()
-                else {
-                    unreachable!()
-                };
-                for (msg, buttons, p) in [
-                    (WM_MOUSEMOVE, 0, start),
-                    (WM_LBUTTONDOWN, 1, start),
-                    (WM_MOUSEMOVE, 1, end),
-                    (WM_LBUTTONUP, 0, end),
-                ] {
-                    let x = (f32::from(p.x) * w.scale_factor()).round() as isize;
-                    let y = (f32::from(p.y) * w.scale_factor()).round() as isize;
-                    unsafe {
-                        assert_ne!(
-                            PostMessageW(handle.hwnd.get() as HWND, msg, buttons, x | (y << 16)),
-                            0
-                        );
-                    }
-                }
+                pointer_gesture(w, start, end);
                 dialogs::picker_test::cancel_close(w);
             })
             .unwrap();
@@ -367,6 +406,7 @@ fn render_windows_studio() {
                                                 saved.caption_x > 50 && saved.caption_y < 75,
                                                 "caption drag did not persist"
                                             );
+                                            s.frame = None;
                                             s.video = Some("sample.mp4".into());
                                             s.edited = false;
                                             s.browse(w, cx);
@@ -395,7 +435,22 @@ fn render_windows_studio() {
                         };
                         SAMPLE.set(path.clone()).unwrap();
                         AnyWindowHandle::from(window)
-                            .update(app, |_, w, cx| studio.update(cx, |s, cx| s.browse(w, cx)))
+                            .update(app, |_, w, cx| {
+                                // Open the sample through the drop zone, outside its button.
+                                studio.update(cx, |s, cx| {
+                                    s.video = None;
+                                    s.cues.clear();
+                                    s.timeline = Default::default();
+                                    cx.notify();
+                                });
+                                w.refresh();
+                                w.draw(cx).clear();
+                                let position = point(
+                                    w.viewport_size().width / 2.,
+                                    w.viewport_size().height / 2.,
+                                );
+                                pointer_gesture(w, position, position);
+                            })
                             .unwrap();
                         false
                     })

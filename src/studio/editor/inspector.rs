@@ -1,6 +1,10 @@
+mod fill;
+pub(in crate::studio) use fill::FillPicker;
+
 use super::draft;
 use crate::studio::{
-    Status, Studio,
+    Status, Studio, Tab,
+    view::{ScrollRow, scroll_area},
     windows::{accessibility, palette::colors},
 };
 use gpui::{prelude::FluentBuilder, *};
@@ -89,7 +93,7 @@ impl Studio {
         Style {
             font: self.prefs.font.clone(),
             crop: self.crop,
-            yellow: self.yellow,
+            color: self.fill.color(),
             caption_x,
             caption_y,
         }
@@ -172,17 +176,7 @@ impl Studio {
         let anchor = self.caption_position(cx);
         let x = anchor.0 as f32 / 100.;
         let y = anchor.1 as f32 / 100.;
-        let [left, top, width, height] = if self.video.is_none() {
-            screen = screen.child(
-                img(self.sample.clone())
-                    .absolute()
-                    .left(px(w * (x - 0.5)))
-                    .top(px(h * (y - 0.026)))
-                    .w(px(w))
-                    .h(px(w * 67. / 720.)),
-            );
-            [x - 0.32, y - 0.026, 0.64, 0.052]
-        } else if let Some(layer) = &self.overlay {
+        let [left, top, width, height] = if let Some(layer) = &self.overlay {
             let dx = x - layer.anchor.0 as f32 / 100.;
             let dy = y - layer.anchor.1 as f32 / 100.;
             screen = screen.child(
@@ -262,7 +256,7 @@ impl Studio {
         let color = if selected {
             palette.selected
         } else {
-            palette.panel
+            palette.canvas
         };
         self.control(id)
             .small()
@@ -293,7 +287,7 @@ impl Studio {
         h_flex()
             .gap(px(2.))
             .p(px(2.))
-            .bg(rgb(colors().panel))
+            .bg(rgb(colors().canvas))
             .rounded(px(6.))
     }
 
@@ -344,7 +338,7 @@ impl Studio {
             .child(
                 h_flex()
                     .justify_center()
-                    .w(px(52. * self.scale().min(1.25)))
+                    .flex_1()
                     .gap(px(5.))
                     .text_size(px(12. * self.scale().min(1.25)))
                     .child(div().text_color(rgb(colors().soft)).child(axis))
@@ -475,28 +469,6 @@ impl Studio {
                             cx.notify()
                         })),
                     )
-                    .child(
-                        self.pill(
-                            "style",
-                            self.tr("Style", "ظاهر"),
-                            self.show_style,
-                            false,
-                            cx,
-                        )
-                        .small()
-                        .when(!narrow || self.prefs.zoom < 120, |b| {
-                            b.icon(if self.show_style {
-                                IconName::ChevronUp
-                            } else {
-                                IconName::ChevronDown
-                            })
-                        })
-                        .tab_stop(true)
-                        .on_click(cx.listener(|s, _, _, cx| {
-                            s.show_style = !s.show_style;
-                            cx.notify();
-                        })),
-                    )
                     .when(!self.expanded, |v| {
                         v.child(
                             self.tool(
@@ -513,7 +485,7 @@ impl Studio {
             )
     }
 
-    pub(in crate::studio) fn inspector(&self, side: bool, cx: &Context<Self>) -> Div {
+    pub(in crate::studio) fn inspector(&self, width: f32, cx: &Context<Self>) -> Div {
         let option_icon = |path, active| {
             div()
                 .relative()
@@ -536,10 +508,11 @@ impl Studio {
                     )
                 })
         };
-        let mut frames = self.segment();
-        for (id, tip, crop) in [
+        let mut frames = self.segment().when(self.prefs.fa, |v| v.flex_row_reverse());
+        for (id, label, tip, crop) in [
             (
                 "fit.svg",
+                self.tr("Fit", "کامل"),
                 self.tr(
                     "Fit • Show the whole video with a blurred background",
                     "نمایش کامل ویدیو با پس‌زمینهٔ محو",
@@ -548,6 +521,7 @@ impl Studio {
             ),
             (
                 "fill.svg",
+                self.tr("Fill", "برش"),
                 self.tr(
                     "Fill • Crop the edges to fill the frame",
                     "پر کردن قاب با برش لبه‌های ویدیو",
@@ -559,43 +533,20 @@ impl Studio {
             frames = frames.child(
                 self.tool(id, tip, active, cx)
                     .checked(active)
-                    .child(option_icon(id, active))
+                    .flex_1()
+                    .icon(Icon::default().path(id))
+                    .child(self.text(
+                        label,
+                        13.,
+                        if active {
+                            colors().on_selected
+                        } else {
+                            colors().ink
+                        },
+                        72.,
+                    ))
                     .on_click(cx.listener(move |s, _, _, cx| {
                         s.crop = crop;
-                        s.preview(cx)
-                    })),
-            );
-        }
-        let mut swatches = self.segment();
-        for (id, tip, gold, color) in [
-            ("white", self.tr("White", "سفید"), false, 0xffffff),
-            ("gold", self.tr("Gold", "طلایی"), true, 0xffde45),
-        ] {
-            let active = self.yellow == gold;
-            swatches = swatches.child(
-                self.tool(id, tip, active, cx)
-                    .checked(active)
-                    .child(
-                        div()
-                            .size(px(16.))
-                            .rounded(px(4.))
-                            .border_1()
-                            .border_color(rgb(colors().track))
-                            .bg(rgb(color))
-                            .when(self.busy, |v| v.opacity(0.42))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .when(active, |v| {
-                                v.child(
-                                    Icon::new(IconName::Check)
-                                        .text_color(rgb(0x101622))
-                                        .xsmall(),
-                                )
-                            }),
-                    )
-                    .on_click(cx.listener(move |s, _, _, cx| {
-                        s.yellow = gold;
                         s.preview(cx)
                     })),
             );
@@ -611,28 +562,11 @@ impl Studio {
                 self.tool(id, tip, active, cx)
                     .checked(active)
                     .disabled(self.busy && self.draft.is_none())
+                    .flex_1()
                     .child(option_icon(id, active))
                     .on_click(cx.listener(move |s, _, _, cx| s.place(s.placement(cx).0, y, cx))),
             );
         }
-        let group = |en, fa, controls: Div| {
-            v_flex()
-                .gap(px(4.))
-                .when(self.prefs.fa, |v| v.items_end())
-                .child(div().font_weight(FontWeight::MEDIUM).child(self.text(
-                    self.tr(en, fa),
-                    13.,
-                    colors().ink,
-                    150.,
-                )))
-                .child(controls)
-        };
-        let row = || {
-            h_flex()
-                .w_full()
-                .justify_between()
-                .when(self.prefs.fa, |v| v.flex_row_reverse())
-        };
         let reset = self
             .tool(
                 "reset-position",
@@ -646,31 +580,117 @@ impl Studio {
             .disabled(self.busy && self.draft.is_none())
             .icon(IconName::Undo2)
             .on_click(cx.listener(|s, _, _, cx| s.place(50, 75, cx)));
-        let frame = group("Frame", "قاب", frames);
-        let color = group("Color", "رنگ", swatches);
-        let position = group("All captions", "همهٔ زیرنویس‌ها", align);
-        if side {
-            return v_flex()
-                .flex_none()
-                .w(px(164.))
-                .gap(px(10.))
-                .items_center()
-                .child(row().child(frame).child(color))
-                .child(row().items_end().child(position).child(reset))
-                .child(self.axis(true, cx))
-                .child(self.axis(false, cx));
-        }
-        v_flex()
-            .w_full()
-            .gap(px(6.))
-            .child(div().h_px().bg(rgb(colors().edge)).my(px(2.)))
-            .child(row().child(frame).child(color).child(position))
+        let title = |id: &'static str, label: &'static str| {
+            h_flex()
+                .justify_between()
+                .when(self.prefs.fa, |v| v.flex_row_reverse())
+                .child(self.access.expose(
+                    id,
+                    accesskit::Role::Heading,
+                    label,
+                    div().font_weight(FontWeight::SEMIBOLD).child(self.text(
+                        label,
+                        13.,
+                        colors().ink,
+                        176.,
+                    )),
+                ))
+        };
+        let font = self
+            .control("font")
+            .small()
+            .px(px(8.))
+            .named(&self.prefs.font)
+            .tooltip(format!(
+                "{} • {}",
+                self.tr("Choose caption font", "انتخاب قلم زیرنویس"),
+                self.prefs.font
+            ))
+            .disabled(self.busy)
             .child(
-                row()
-                    .child(self.axis(true, cx))
-                    .child(self.axis(false, cx))
-                    .child(reset),
+                h_flex()
+                    .w(px(width - 48.))
+                    .gap(px(8.))
+                    .when(self.prefs.fa, |v| v.flex_row_reverse())
+                    .when(self.prefs.zoom < 130, |v| {
+                        v.child(Icon::new(IconName::ALargeSmall).small())
+                    })
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px((13. * self.scale()).min(20.)))
+                            .child(self.prefs.font.clone()),
+                    )
+                    .child(
+                        Icon::new(if self.prefs.fa {
+                            IconName::ChevronLeft
+                        } else {
+                            IconName::ChevronRight
+                        })
+                        .small(),
+                    ),
             )
+            .on_click(cx.listener(|s, _, w, cx| s.switch(Tab::Fonts, w, cx)));
+        let section = || v_flex().gap(px(9.)).px(px(14.)).py(px(13.));
+        let rows = [
+            (
+                "frame-tools",
+                section()
+                    .child(
+                        title("frame-heading", self.tr("Frame", "قاب")).child(self.text(
+                            "9:16",
+                            12.,
+                            colors().soft,
+                            62.,
+                        )),
+                    )
+                    .child(frames),
+            ),
+            (
+                "caption-tools",
+                section()
+                    .child(title(
+                        "caption-heading",
+                        self.tr("All captions", "همهٔ زیرنویس‌ها"),
+                    ))
+                    .child(font)
+                    .child(self.fill_picker(cx)),
+            ),
+            (
+                "position-tools",
+                section()
+                    .child(title("position-heading", self.tr("Position", "موقعیت")).child(reset))
+                    .child(align)
+                    .child(self.axis(true, cx))
+                    .child(self.axis(false, cx)),
+            ),
+        ];
+        let list = v_flex()
+            .id("inspector")
+            .track_scroll(&self.inspector_scroll)
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .children(
+                rows.into_iter()
+                    .enumerate()
+                    .map(|(index, (id, row))| ScrollRow {
+                        index,
+                        scroll: self.inspector_scroll.clone(),
+                        row: row.id(id).flex_none().when(index > 0, |v| {
+                            v.border_t_1().border_color(rgb(colors().edge))
+                        }),
+                    }),
+            );
+        scroll_area(list, &self.inspector_scroll)
+            .flex_none()
+            .flex_basis(px(width))
+            .min_w_0()
+            .bg(rgb(colors().panel))
+            .border_l_1()
+            .border_color(rgb(colors().edge))
     }
 }
 

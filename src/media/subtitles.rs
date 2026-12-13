@@ -29,11 +29,9 @@ fn ass_time(ms: u64) -> String {
 }
 
 pub(super) fn captions(cues: &[Cue], style: &Style) -> String {
-    let color = if style.yellow {
-        "&H0045DEFF"
-    } else {
-        "&H00FFFFFF"
-    };
+    // ASS stores opaque colors in &H00BBGGRR order.
+    let [_, r, g, b] = style.color.to_be_bytes();
+    let color = format!("&H00{b:02X}{g:02X}{r:02X}");
     let font = crate::library::FONTS
         .iter()
         .find(|f| f.name == style.font)

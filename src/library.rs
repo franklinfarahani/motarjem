@@ -19,7 +19,19 @@ use tempfile::NamedTempFile;
 
 pub const NOTO: &str = "Noto Sans Arabic";
 pub const NO_CONSOLE: u32 = 0x08000000;
-pub const TOOLS: [&str; 2] = ["python", "video"];
+const WORKER_FILES: &[&str] = &[
+    "motarjem-worker.exe",
+    "ctranslate2.dll",
+    "libiomp5md.dll",
+    "msvcp140.dll",
+    "msvcp140_1.dll",
+    "vcruntime140.dll",
+    "vcruntime140_1.dll",
+    "onnxruntime.dll",
+    "onnxruntime_providers_shared.dll",
+    "silero_vad_v6.onnx",
+];
+pub const TOOLS: [&str; 2] = ["caption", "video"];
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct FileSpec {
@@ -48,9 +60,20 @@ pub static FONTS: LazyLock<Vec<Font>> =
 static PACKS: LazyLock<HashMap<String, Vec<FileSpec>>> = LazyLock::new(|| {
     let mut packs: HashMap<String, Vec<FileSpec>> =
         serde_json::from_str(include_str!("../assets/downloads.json")).unwrap();
-    let wheels: Vec<FileSpec> =
-        serde_json::from_str(include_str!("../assets/wheels.json")).unwrap();
-    packs.get_mut("python").unwrap().extend(wheels);
+    let repo = option_env!("MOTARJEM_REPOSITORY").unwrap_or_default();
+    let version = env!("CARGO_PKG_VERSION");
+    packs.insert(
+        "caption".into(),
+        vec![FileSpec {
+            url: format!("https://github.com/{repo}/releases/download/v{version}/caption.zip"),
+            sha: option_env!("MOTARJEM_WORKER_SHA")
+                .unwrap_or_default()
+                .into(),
+            size: option_env!("MOTARJEM_WORKER_SIZE")
+                .and_then(|s| s.parse().ok())
+                .unwrap_or_default(),
+        }],
+    );
     for font in FONTS.iter() {
         packs.insert(font.name.clone(), vec![font.file.clone()]);
     }
@@ -123,6 +146,14 @@ impl Library {
         assert!(PACKS.contains_key(id));
         self.0.join(id)
     }
+
+    pub fn has_legacy_python(&self) -> bool {
+        let Some(local) = env::var_os("LOCALAPPDATA").map(PathBuf::from) else {
+            return false;
+        };
+        let expected = local.join("Motarjem").join("v2");
+        self.0 == expected && install::legacy_python_is_managed(&self.0.join("python"))
+    }
     pub fn load(&self) -> Settings {
         let mut s: Settings = fs::read(self.0.join("preferences.json"))
             .ok()
@@ -175,7 +206,10 @@ impl Library {
         let dir = self.path(id);
         dir.join(".complete").is_file()
             && match id {
-                "python" => dir.join("python.exe").is_file(),
+                "caption" => {
+                    fs::read(dir.join(".complete")).is_ok_and(|b| b == PACKS[id][0].sha.as_bytes())
+                        && WORKER_FILES.iter().all(|name| dir.join(name).is_file())
+                }
                 "argos" => {
                     dir.join("model/model.bin").is_file()
                         && dir.join("sentencepiece.model").is_file()

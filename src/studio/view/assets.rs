@@ -17,11 +17,7 @@ impl AssetSource for Assets {
                     "../../../assets/motarjem.svg"
                 ))));
             }
-            "tehran.svg" => {
-                return Ok(Some(Cow::Borrowed(include_bytes!(
-                    "../../../assets/tehran.svg"
-                ))));
-            }
+            "upload.svg" => "M12 16V3m-7 7 7-7 7 7M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4",
             "diamond.svg" => {
                 return Ok(Some(Cow::Borrowed(
                     br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M8 0 16 8 8 16 0 8Z"/></svg>"#,
@@ -31,6 +27,9 @@ impl AssetSource for Assets {
             "pause.svg" => "M8 5v14M16 5v14",
             "volume.svg" => "M3 9h4l5-4v14l-5-4H3z M15 9q3 3 0 6 M18 6q6 6 0 12",
             "mute.svg" => "M3 9h4l5-4v14l-5-4H3z M16 10l5 5m0-5-5 5",
+            "trash.svg" => {
+                "M3 6h18M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M5 6l1 14a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-14M10 10v8m4-8v8"
+            }
             "pencil.svg" => "M3 21l1-5L16.5 3.5a2.83 2.83 0 0 1 4 4L8 20z M14 6l4 4",
             "fit.svg" => "M7 6V3h10v3M7 18v3h10v-3M3 9h18v6H3z",
             "fill.svg" => "M5 3v14a2 2 0 0 0 2 2h14M3 5h14a2 2 0 0 1 2 2v14",

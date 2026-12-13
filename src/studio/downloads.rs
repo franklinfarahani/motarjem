@@ -1,10 +1,14 @@
 use super::{
     LANGUAGES, Status, Studio, Tab, view,
-    windows::{dialogs, palette::colors},
+    windows::{accessibility, dialogs, palette::colors},
 };
 use gpui::{prelude::FluentBuilder, *};
 use gpui_component::{
-    Icon, IconName, Sizable, button::ButtonVariants, h_flex, input::Input, v_flex,
+    Icon, IconName, Sizable,
+    button::{ButtonCustomVariant, ButtonVariants},
+    h_flex,
+    input::Input,
+    v_flex,
 };
 use image::{Frame, GrayImage, Rgba, RgbaImage};
 use motarjem::{
@@ -107,8 +111,8 @@ impl Studio {
         let importing = existing.is_some();
         if importing && plan.requires_caption_tool() {
             self.status(Status(
-                "First, open Tools and download CTranslate2. Then import the model.",
-                "اول از بخش «ابزارها» CTranslate2 را دانلود کنید. سپس مدل را وارد کنید.",
+                "First, open Tools and download the caption engine. Then import the model.",
+                "اول از بخش «ابزارها» موتور زیرنویس را دانلود کنید. سپس مدل را وارد کنید.",
             ));
             cx.notify();
             return;
@@ -239,12 +243,75 @@ impl Studio {
         cx.notify()
     }
 
+    fn remove_legacy_python(&mut self, cx: &mut Context<Self>) {
+        let prompt = if self.prefs.fa {
+            "تمام پوشهٔ قدیمی محیط پایتون مترجم از این رایانه حذف شود؟"
+        } else {
+            "Remove the entire old Motarjem Python runtime folder from this PC?"
+        };
+        self.confirm(
+            prompt,
+            self.tr("Remove folder", "حذف پوشه"),
+            cx,
+            |s, cx| {
+                s.busy = true;
+                let db = s.db.clone();
+                let task = cx
+                    .background_executor()
+                    .spawn(async move { db.remove_legacy_python() });
+                cx.spawn(async move |this, cx| {
+                    let result = task.await;
+                    this.update(cx, |s, cx| {
+                        s.busy = false;
+                        match result {
+                            Ok(()) => {
+                                s.legacy_python = false;
+                                s.status(Status(
+                                    "Old Python runtime removed",
+                                    "محیط قدیمی پایتون حذف شد",
+                                ));
+                            }
+                            Err(e) => s.fail(
+                                e,
+                                Status(
+                                    "Couldn’t remove the old Python runtime. Check Details.",
+                                    "محیط قدیمی پایتون حذف نشد. جزئیات را بررسی کنید.",
+                                ),
+                            ),
+                        }
+                        cx.notify();
+                    })
+                    .ok();
+                })
+                .detach();
+                cx.notify();
+            },
+        );
+    }
+
     pub fn switch(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
         if self.playing.is_some() {
             self.stop();
             self.ready();
         }
         self.tab = tab;
+        if self.tab == Tab::Tools {
+            // A previous install can contain thousands of files. Check once on
+            // entry, off the render thread, then revalidate before removal.
+            let db = self.db.clone();
+            let task = cx
+                .background_executor()
+                .spawn(async move { db.has_legacy_python() });
+            cx.spawn(async move |this, cx| {
+                let found = task.await;
+                this.update(cx, |s, cx| {
+                    s.legacy_python = found;
+                    cx.notify();
+                })
+                .ok();
+            })
+            .detach();
+        }
         self.packs_scroll.set_offset(Default::default());
         self.installed_only = false;
         self.search
@@ -257,11 +324,11 @@ impl Studio {
             return (model.name, model.description[self.prefs.fa as usize], false);
         }
         match id {
-            "python" => (
-                "CTranslate2",
+            "caption" => (
+                "Caption engine",
                 self.tr(
-                    "Creates and translates captions on this PC. Includes Python.",
-                    "برای ساخت و ترجمهٔ زیرنویس روی همین رایانه، همراه با پایتون",
+                    "Creates and translates captions on this PC.",
+                    "برای ساخت و ترجمهٔ زیرنویس روی همین رایانه",
                 ),
                 false,
             ),
@@ -307,7 +374,39 @@ impl Studio {
             .into_any_element()
     }
 
-    fn pack_row(&self, id: &'static str, for_setup: bool, cx: &Context<Self>) -> Div {
+    fn remove_button(
+        &self,
+        id: impl Into<ElementId>,
+        label: &str,
+        cx: &App,
+    ) -> accessibility::Control {
+        let palette = colors();
+        let ink = if self.busy {
+            palette.disabled
+        } else {
+            palette.error
+        };
+        let tint = Hsla::from(rgb(ink));
+        self.control(id)
+            .named(label)
+            .disabled(self.busy)
+            .small()
+            .custom(
+                ButtonCustomVariant::new(cx)
+                    .hover(tint.opacity(0.08))
+                    .active(tint.opacity(0.14)),
+            )
+            .icon(Icon::default().path("trash.svg").text_color(tint))
+            .child(self.text(label, 14., ink, 180. * self.scale()))
+    }
+
+    fn pack_row(
+        &self,
+        id: &'static str,
+        for_setup: bool,
+        stacked: bool,
+        cx: &Context<Self>,
+    ) -> Div {
         let (name, desc, recommended_font) = self.pack_info(id);
         let plan = self.db.plan_package(id);
         let ready = plan.packages.is_empty();
@@ -320,19 +419,16 @@ impl Studio {
             self.tr("System", "سیستم").to_string()
         } else if id == NOTO {
             self.tr("Built in", "داخلی").to_string()
-        } else if plan.requires_caption_tool() {
-            format!(
-                "{} • {}",
-                amount(plan.total_bytes),
-                self.tr("with caption tool", "با ابزار زیرنویس")
-            )
         } else {
             amount(if ready { size_of(id) } else { plan.total_bytes })
         };
-        let title = h_flex()
-            .flex_wrap()
-            .gap_1()
-            .when(self.prefs.fa, |v| v.flex_row_reverse())
+        let row = || h_flex().when(self.prefs.fa, |v| v.flex_row_reverse());
+        let engine = plan
+            .requires_caption_tool()
+            .then(|| self.tr("Includes caption engine", "شامل موتور زیرنویس"));
+        let title = row()
+            .h(px(24. * scale))
+            .gap_2()
             .child(
                 div()
                     .min_w_0()
@@ -356,16 +452,18 @@ impl Studio {
                         .px_2()
                         .border_color(rgb(palette.edge))
                         .bg(rgb(palette.canvas))
-                        .child(self.text(badge, 12., palette.focus, 170.)),
+                        .child(self.text(badge, 12., palette.focus, 170. * scale)),
                 )
+            })
+            .when_some(engine, |v, text| {
+                v.child(self.text(text, 12., palette.soft, 180. * scale))
             });
-        let mut actions = h_flex()
-            .gap_2()
-            .flex_none()
-            .when(self.prefs.fa, |v| v.flex_row_reverse())
-            .when(font_row, |v| {
-                v.w(px(142. * scale)).flex_wrap().justify_between()
-            });
+
+        // Keep the same two slots even for packages with only one action.
+        let first = px(120. * scale);
+        let last = px(136. * scale);
+        let gap = px(8. * scale);
+        let mut actions = row().w(first + gap + last).gap(gap).flex_none();
         if ready {
             let inactive = Self::is_translator(id) && LANGUAGES[self.language].0 == "fa";
             if chosen || inactive {
@@ -380,12 +478,13 @@ impl Studio {
                         SharedString::from(format!("state-{id}")),
                         accesskit::Role::Label,
                         &format!("{name} • {state} • {size}"),
-                        h_flex()
+                        row()
+                            .w(first)
+                            .justify_center()
                             .gap_1()
-                            .when(self.prefs.fa, |v| v.flex_row_reverse())
                             .text_color(rgb(palette.focus))
                             .child(Icon::new(IconName::Check).small())
-                            .child(self.text(state, 14., palette.focus, 115.)),
+                            .child(self.text(state, 14., palette.focus, 110. * scale)),
                     ),
                 );
             } else {
@@ -396,20 +495,19 @@ impl Studio {
                         false,
                         self.busy,
                     )
+                    .w(first)
                     .describe(name)
                     .on_click(cx.listener(move |s, _, _, cx| s.choose(id, cx))),
                 );
             }
             if id != NOTO && !system {
                 actions = actions.child(
-                    self.button(
+                    self.remove_button(
                         SharedString::from(format!("remove-{id}")),
                         self.tr("Remove", "حذف"),
-                        false,
-                        self.busy,
+                        cx,
                     )
-                    .ghost()
-                    .small()
+                    .w(last)
                     .describe(name)
                     .on_click(cx.listener(move |s, _, _, cx| s.remove_pack(id, cx))),
                 );
@@ -429,6 +527,7 @@ impl Studio {
                     )
                     .ghost()
                     .small()
+                    .w(first)
                     .describe(name)
                     .on_click(cx.listener(move |s, _, w, cx| {
                         let pick = FileDialog::new().set_parent(&dialogs::Parent(w)).set_title(
@@ -456,6 +555,8 @@ impl Studio {
                         );
                     })),
                 );
+            } else {
+                actions = actions.child(div().w(first));
             }
             actions = actions.child(
                 self.button(
@@ -464,54 +565,77 @@ impl Studio {
                     false,
                     self.busy,
                 )
+                .w(last)
                 .describe(&format!("{name} • {size} • {desc}"))
+                .when_some(engine, |b, text| b.describe(text))
                 .icon(IconName::ArrowDown)
                 .on_click(
                     cx.listener(move |s, _, _, cx| s.install(s.db.plan_package(id), None, cx)),
                 ),
             );
         }
-        h_flex()
+        let details = v_flex()
+            .min_w_0()
+            .flex_1()
+            .gap_1()
+            .when(self.prefs.fa, |v| v.items_end())
+            .child(title)
+            .when(
+                !font_row || desc != self.tr(FONT_SOURCE.0, FONT_SOURCE.1),
+                |v| {
+                    // The English font fallback note contains one Persian glyph but reads left to right.
+                    if self.prefs.fa {
+                        v.child(self.text(desc, 14., palette.soft, 600. * scale))
+                    } else {
+                        v.child(
+                            div()
+                                .truncate()
+                                .text_size(px((14. * scale).round()))
+                                .text_color(rgb(palette.soft))
+                                .child(desc),
+                        )
+                    }
+                },
+            );
+        let info = row()
+            .gap(px(12. * scale))
+            .child(details)
+            .when(font_row, |v| v.child(self.font_sample(id)));
+        let controls = row()
+            .h(px(32. * scale))
             .flex_none()
-            .gap(px(13.))
+            .gap(px(12. * scale))
+            .when(stacked, |v| v.justify_between())
+            .child(
+                h_flex()
+                    .w(px(74. * scale))
+                    // Align amounts toward the actions on wide rows and the name on stacked rows.
+                    .when(self.prefs.fa == stacked, |v| v.justify_end())
+                    .child(self.text(&size, 13., palette.soft, 100. * scale)),
+            )
+            .child(actions);
+
+        // Switch the whole list at once so no row grows independently of its neighbors.
+        let content = if stacked {
+            v_flex()
+                .justify_center()
+                .gap(px(4. * scale))
+                .child(info)
+                .child(controls)
+        } else {
+            row()
+                .gap(px(12. * scale))
+                .child(info.flex_1().min_w_0())
+                .child(controls)
+        };
+        content
+            .flex_none()
+            .h(px(((if stacked { 100. } else { 64. }) * scale).round()))
+            .whitespace_nowrap()
             .px(px(18.))
-            .py(px(if font_row { 6. * scale } else { 6. }))
             .border_b_1()
             .border_color(rgb(palette.edge))
             .when(font_row && chosen, |v| v.bg(rgb(palette.active_row())))
-            .when(self.prefs.fa, |v| v.flex_row_reverse())
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .gap_1()
-                    .when(self.prefs.fa, |v| v.items_end())
-                    .child(title)
-                    .when(
-                        !font_row || desc != self.tr(FONT_SOURCE.0, FONT_SOURCE.1),
-                        |v| {
-                            v.child(self.text(
-                                desc,
-                                14.,
-                                palette.soft,
-                                if font_row && self.prefs.fa {
-                                    120. * scale
-                                } else {
-                                    440.
-                                },
-                            ))
-                        },
-                    ),
-            )
-            .when(font_row, |v| v.child(self.font_sample(id)))
-            .child(
-                h_flex()
-                    .flex_none()
-                    .when(font_row, |v| v.w(px(58. * scale)))
-                    .when(self.prefs.fa, |v| v.justify_end())
-                    .child(self.text(&size, 13., palette.soft, 150.)),
-            )
-            .child(actions)
     }
 
     fn download_heading(&self, id: &'static str, heading: &str) -> Div {
@@ -537,7 +661,11 @@ impl Studio {
         catalog::role(id) == Some(Role::Translation)
     }
 
-    pub fn downloads(&self, compact: bool, cx: &Context<Self>) -> Div {
+    pub fn downloads(&self, viewport: Size<Pixels>, cx: &Context<Self>) -> Div {
+        let compact = f32::from(viewport.height) < 545. * self.scale();
+        // Allow for the table margins and padding, action columns and longest description.
+        let stacked = f32::from(viewport.width) - 70.
+            < (if self.tab == Tab::Fonts { 860. } else { 775. }) * self.scale();
         let query = self.search.read(cx).value().trim().to_lowercase();
         let mut ids: Vec<&'static str> = match self.tab {
             Tab::Fonts => FONTS.iter().map(|f| f.name.as_str()).collect(),
@@ -571,7 +699,10 @@ impl Studio {
             .border_1()
             .border_color(rgb(colors().edge))
             .bg(rgb(colors().panel));
-        if ids.is_empty() {
+        let show_legacy = self.tab == Tab::Tools
+            && self.legacy_python
+            && ("old python runtime".contains(&query) || "محیط قدیمی پایتون".contains(&query));
+        if ids.is_empty() && !show_legacy {
             let message = if !has_matches {
                 self.tr(
                     "No matches. Try a different search.",
@@ -609,7 +740,7 @@ impl Studio {
             index,
             scroll: self.packs_scroll.clone(),
             row: self
-                .pack_row(id, for_setup, cx)
+                .pack_row(id, for_setup, stacked, cx)
                 .id(SharedString::from(format!("pack-{id}"))),
         };
         if self.tab == Tab::Fonts {
@@ -663,6 +794,28 @@ impl Studio {
         } else {
             for (index, id) in ids.into_iter().enumerate() {
                 list = list.child(pack(index, id, false));
+            }
+            if show_legacy {
+                let prompt = self.tr("Old Python runtime", "محیط قدیمی پایتون");
+                list = list.child(
+                    h_flex()
+                        .flex_none()
+                        .min_h(px(64. * self.scale()))
+                        .gap_3()
+                        .px(px(18.))
+                        .justify_between()
+                        .when(self.prefs.fa, |v| v.flex_row_reverse())
+                        .child(self.text(prompt, 14., colors().soft, 600. * self.scale()))
+                        .child(
+                            self.remove_button(
+                                "remove-legacy-python",
+                                self.tr("Remove folder", "حذف پوشه"),
+                                cx,
+                            )
+                            .describe(prompt)
+                            .on_click(cx.listener(|s, _, _, cx| s.remove_legacy_python(cx))),
+                        ),
+                );
             }
         }
         let help = match self.tab {
@@ -734,7 +887,7 @@ impl Studio {
                             self.tr("Search downloads", "جستجوی دانلودها"),
                             Input::new(&self.search).cleanable(true),
                         )
-                        .search(self.search.clone(), cx),
+                        .text_input(self.search.clone(), cx),
                 ),
             )
             .child(

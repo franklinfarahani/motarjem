@@ -17,6 +17,21 @@ fn safe_ass_and_timing() {
 }
 
 #[test]
+fn caption_fill_uses_ass_channel_order_for_both_colors() {
+    for (color, ass) in [
+        (0xffffff, "FFFFFF"),
+        (0xffde45, "45DEFF"),
+        (0x0423bd, "BD2304"),
+    ] {
+        let style = Style {
+            color,
+            ..Style::default()
+        };
+        assert!(captions(&[], &style).contains(&format!(",&H00{ass},&H00{ass},")));
+    }
+}
+
+#[test]
 fn persian_caption_text_and_vertical_anchors() {
     let cue = Cue {
         start: 0,
@@ -59,6 +74,31 @@ fn rendered_persian_punctuation_and_position() -> Result<()> {
             ])
             .arg(&source),
     )?;
+    // Check actual pixels through the BGRA overlay, playback graph and encoded MP4.
+    let style = Style {
+        color: 0x2ed1ac,
+        ..Style::default()
+    };
+    let cue = Cue {
+        start: 0,
+        end: 1000,
+        text: "سلام دنیا".into(),
+    };
+    let teal = |r: u8, g: u8, b: u8| r < 80 && g > 170 && b > 130;
+    assert!(
+        caption_layer(&db, &cue, &style)?
+            .pixels()
+            .any(|p| teal(p[2], p[1], p[0]))
+    );
+    let target = folder.path().join("teal.mp4");
+    export(&db, &source, &target, std::slice::from_ref(&cue), &style)?;
+    for bytes in [
+        preview(&db, &source, Some(&cue), &style)?,
+        preview_at(&db, &target, None, &style, 500)?,
+    ] {
+        let frame = image::load_from_memory(&bytes)?.into_rgb8();
+        assert!(frame.pixels().any(|p| teal(p[0], p[1], p[2])));
+    }
     let end = duration(&db, &source)?;
     assert!(preview_at(&db, &source, None, &Style::default(), end)?.starts_with(b"\x89PNG"));
     for (caption_x, caption_y) in [(35, 15), (50, 50), (50, 75), (65, 85)] {
@@ -170,7 +210,7 @@ fn workflow() -> Result<()> {
     for crop in [false, true] {
         let style = Style {
             crop,
-            yellow: crop,
+            color: if crop { 0xffde45 } else { 0xffffff },
             caption_x: 50,
             caption_y: if crop { 20 } else { 75 },
             font: if crop {

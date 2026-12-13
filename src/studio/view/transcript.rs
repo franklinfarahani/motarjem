@@ -201,6 +201,7 @@ impl Studio {
             .child(
                 h_flex()
                     .gap(px(8.))
+                    .flex_wrap()
                     .when(self.prefs.fa, |v| v.flex_row_reverse())
                     .child(self.text(self.tr("Captions", "زیرنویس‌ها"), 17., colors().ink, 180.))
                     .child(

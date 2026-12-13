@@ -19,7 +19,7 @@ fn presets_request_only_compatible_models() {
                 prefs.select_model(id, lang);
             }
             let packs = prefs.caption_packages(lang);
-            assert_eq!(packs[0], "python");
+            assert_eq!(packs[0], "caption");
             assert_eq!(packs[1], preset.speech);
             let expected = match lang {
                 "en" => Role::English,
@@ -37,11 +37,11 @@ fn presets_request_only_compatible_models() {
     }
     assert_eq!(
         prefs.caption_packages("en"),
-        ["python", "small.en", "madlad"]
+        ["caption", "small.en", "madlad"]
     );
     assert_eq!(
         prefs.caption_packages("auto"),
-        ["python", "small", "madlad"]
+        ["caption", "small", "madlad"]
     );
     for model in MODELS {
         assert!(motarjem::library::size_of(model.id) > 0);
@@ -58,25 +58,25 @@ fn existing_choices_migrate_and_invalid_cross_language_settings_are_rejected() -
         r#"{"speech":"base","translation":"argos","specialist":false}"#,
     )?;
     let mut prefs = db.load();
-    assert_eq!(prefs.caption_packages("en"), ["python", "base", "argos"]);
-    assert_eq!(prefs.caption_packages("fa"), ["python", "base"]);
+    assert_eq!(prefs.caption_packages("en"), ["caption", "base", "argos"]);
+    assert_eq!(prefs.caption_packages("fa"), ["caption", "base"]);
     prefs.select_model("tiny.en", "en");
     prefs.select_model("marian", "en");
     prefs.select_model("vosk", "fa");
     prefs.select_model("hplt", "fa");
     db.save(&prefs)?;
     let mut saved = db.load();
-    assert_eq!(saved.caption_packages("auto"), ["python", "base", "argos"]);
+    assert_eq!(saved.caption_packages("auto"), ["caption", "base", "argos"]);
     assert_eq!(
         saved.caption_packages("en"),
-        ["python", "tiny.en", "marian"]
+        ["caption", "tiny.en", "marian"]
     );
-    assert_eq!(saved.caption_packages("fa"), ["python", "vosk"]);
+    assert_eq!(saved.caption_packages("fa"), ["caption", "vosk"]);
     for id in ["vosk", "tiny.en", "marian"] {
         saved.forget_model(id);
     }
-    assert_eq!(saved.caption_packages("en"), ["python", "base", "argos"]);
-    assert_eq!(saved.caption_packages("fa"), ["python", "base"]);
+    assert_eq!(saved.caption_packages("en"), ["caption", "base", "argos"]);
+    assert_eq!(saved.caption_packages("fa"), ["caption", "base"]);
     std::fs::write(
         file,
         r#"{"speech":"base.en","persian":"m2m","translation":"tiny","english":"vosk","english_translation":"base"}"#,
@@ -84,13 +84,13 @@ fn existing_choices_migrate_and_invalid_cross_language_settings_are_rejected() -
     let sanitized = db.load();
     assert_eq!(
         sanitized.caption_packages("auto"),
-        ["python", "small", "madlad"]
+        ["caption", "small", "madlad"]
     );
     assert_eq!(
         sanitized.caption_packages("en"),
-        ["python", "small", "madlad"]
+        ["caption", "small", "madlad"]
     );
-    assert_eq!(sanitized.caption_packages("fa"), ["python", "persian"]);
+    assert_eq!(sanitized.caption_packages("fa"), ["caption", "persian"]);
     Ok(())
 }
 
@@ -100,7 +100,7 @@ fn expanded_catalog() -> Result<()> {
     let db = Library(std::path::absolute("target/catalog-check/کتابخانه")?);
     let source = Path::new("target/catalog-check");
     for id in [
-        "python", "tiny", "tiny.en", "base.en", "small.en", "vosk", "taraneh", "marian", "m2m",
+        "caption", "tiny", "tiny.en", "base.en", "small.en", "vosk", "taraneh", "marian", "m2m",
         "hplt", "argos",
     ] {
         let folder = source.join(id);
@@ -186,6 +186,7 @@ fn all_google_fonts() -> Result<()> {
 fn quality_models() -> Result<()> {
     let db = Library(std::path::absolute("target/test-library")?);
     let p = Settings::default();
+    db.install("caption", None, &Progress::default())?;
     for (id, folder) in [
         ("madlad", "target/madlad"),
         ("small", "models"),

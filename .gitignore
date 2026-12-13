@@ -3,3 +3,5 @@
 /models/
 /dist/
 /.impeccable/
+/native/**/target/
+/native/*/Cargo.lock

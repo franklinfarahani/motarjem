@@ -123,6 +123,7 @@ impl Studio {
             .child(
                 h_flex()
                     .justify_between()
+                    .flex_wrap()
                     .when(self.prefs.fa, |v| v.flex_row_reverse())
                     .child(self.text(
                         self.tr("Edit caption", "ویرایش زیرنویس"),

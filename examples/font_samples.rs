@@ -25,17 +25,27 @@ fn main() -> Result<()> {
         .status()?;
     ensure!(status.success(), "Could not generate blank frame");
 
-    let cue = Cue {
-        start: 0,
-        end: 500,
-        text: "سلام دنیا".into(),
-    };
+    const SAMPLE: &str = "سلام، چطوری؟ — ۱۲۳۴";
     let mut sheet = GrayImage::new(7 * 320, (FONTS.len() as u32).div_ceil(7) * 96);
     for (index, font) in FONTS.iter().enumerate() {
         if font.name != NOTO {
             let path = PathBuf::from(format!("target/fonts/{}.ttf", font.name));
             db.install(&font.name, Some(&path), &Progress::default())?;
         }
+        // With a Noto override on چطوری؟, libass lays out these
+        // three font runs left to right. Keep each run internally intact.
+        let cue = Cue {
+            start: 0,
+            end: 500,
+            text: if font.fallback {
+                let mut runs = SAMPLE.splitn(3, ' ').collect::<Vec<_>>();
+                runs.reverse();
+                runs.join(" ")
+            } else {
+                // Keep wide faces on one line before fitting the tile.
+                SAMPLE.replace(' ', "\u{a0}")
+            },
+        };
         let style = Style {
             font: font.name.clone(),
             crop: true,
@@ -58,6 +68,11 @@ fn main() -> Result<()> {
         ensure!(
             right > left && bottom > top,
             "Blank sample for {}",
+            font.name
+        );
+        ensure!(
+            left > 0 && right + 1 < mask.width(),
+            "Clipped sample for {}",
             font.name
         );
         let tile = imageops::crop_imm(&mask, left, top, right - left + 1, bottom - top + 1);

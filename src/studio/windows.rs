@@ -9,6 +9,8 @@ use super::{Studio, view};
 use gpui::*;
 use gpui_component::Root;
 
+const WINDOW_TITLE: &str = concat!("Motarjem v", env!("CARGO_PKG_VERSION"));
+
 pub(super) fn init_ui(cx: &mut App) {
     cx.text_system()
         .add_fonts(vec![std::borrow::Cow::Borrowed(include_bytes!(
@@ -25,7 +27,7 @@ pub(crate) fn run() {
         cx.open_window(
             WindowOptions {
                 titlebar: Some(TitlebarOptions {
-                    title: Some("Motarjem".into()),
+                    title: Some(WINDOW_TITLE.into()),
                     ..gpui_component::TitleBar::title_bar_options()
                 }),
                 show: false,

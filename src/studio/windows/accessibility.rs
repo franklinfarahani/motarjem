@@ -33,7 +33,7 @@ struct Frame {
 impl Frame {
     fn tree(&self) -> TreeUpdate {
         let mut root = Node::new(Role::Window);
-        root.set_label("Motarjem");
+        root.set_label(super::WINDOW_TITLE);
         let mut nodes = self.nodes.clone();
         for (id, node) in &nodes {
             if node.role() != Role::TextRun {
@@ -229,7 +229,7 @@ impl Accessible {
         })
     }
 
-    pub fn search(mut self, input: Entity<InputState>, cx: &App) -> Self {
+    pub fn text_input(mut self, input: Entity<InputState>, cx: &App) -> Self {
         self.node().set_value(input.read(cx).value().to_string());
         self.node().add_action(A::SetValue);
         self.action(

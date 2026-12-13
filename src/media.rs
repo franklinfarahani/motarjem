@@ -8,6 +8,7 @@ mod subtitles;
 mod tests;
 
 pub use generation::generate;
+pub(crate) use generation::release_worker;
 pub use probe::{MediaInfo, duration, probe};
 use subtitles::captions;
 pub use subtitles::{clock, persian_digits, save_srt};
@@ -36,7 +37,8 @@ pub struct Cue {
 pub struct Style {
     pub font: String,
     pub crop: bool,
-    pub yellow: bool,
+    /// Caption fill in 0xRRGGBB order.
+    pub color: u32,
     pub caption_x: u8,
     pub caption_y: u8,
 }
@@ -47,7 +49,7 @@ impl Default for Style {
         Self {
             font: prefs.font,
             crop: false,
-            yellow: false,
+            color: 0xffffff,
             caption_x: prefs.caption_x,
             caption_y: prefs.caption_y,
         }
