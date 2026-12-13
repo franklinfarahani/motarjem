@@ -403,12 +403,33 @@ impl Studio {
             .child(step(plus, more, IconName::Plus, (value + 1).min(hi)))
     }
 
-    pub(in crate::studio) fn playback(&self, narrow: bool, cx: &Context<Self>) -> Div {
+    const PLAYBACK_GAP: f32 = 4.;
+
+    fn clock_size(&self) -> Pixels {
+        px((12. * self.scale()).min(17.))
+    }
+
+    pub(in crate::studio) fn playback_min_size(&self, window: &Window) -> Size<f32> {
+        // Reserve both timestamps at the duration's digit count so seeking never resizes the pane.
+        let end = clock(self.timeline.duration()).replace(|c: char| c.is_ascii_digit(), "0");
+        let text = self.number(&format!("{end} / {end}"));
+        let run = window.text_style().to_run(text.len());
+        let line = window
+            .text_system()
+            .shape_line(text.into(), self.clock_size(), &[run], None);
+        let button = self.toolbar_button_size();
+        size(
+            f32::from(line.width).ceil() + 2. * (button + 8.),
+            self.slider_height() + Self::PLAYBACK_GAP + button,
+        )
+    }
+
+    pub(in crate::studio) fn playback(&self, cx: &Context<Self>) -> Div {
         let playing = self.playing.is_some();
 
         v_flex()
             .w_full()
-            .gap(px(4.))
+            .gap(px(Self::PLAYBACK_GAP))
             .child(
                 self.access
                     .expose(
@@ -441,11 +462,8 @@ impl Studio {
                     )
                     .child(
                         div()
-                            .text_size(px(if narrow {
-                                (12. * self.scale()).min(17.)
-                            } else {
-                                12. * self.scale()
-                            }))
+                            .text_size(self.clock_size())
+                            .whitespace_nowrap()
                             .child(self.number(&format!(
                                 "{} / {}",
                                 clock(self.playback_position()),
@@ -477,20 +495,7 @@ impl Studio {
                             }
                             cx.notify()
                         })),
-                    )
-                    .when(!self.expanded, |v| {
-                        v.child(
-                            self.tool(
-                                "expand-preview",
-                                self.tr("Expand preview", "بزرگ‌نمایی پیش‌نمایش"),
-                                false,
-                                cx,
-                            )
-                            .disabled(false)
-                            .icon(IconName::Maximize)
-                            .on_click(cx.listener(|s, _, w, cx| s.toggle_preview(w, cx))),
-                        )
-                    }),
+                    ),
             )
     }
 

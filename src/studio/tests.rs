@@ -189,6 +189,17 @@ fn render_windows_studio() {
             let regular = studio.read(cx).preview_size;
             assert!(regular.height >= px(285.), "Preview too small at {zoom}%");
             assert!((regular.width * (16. / 9.) - regular.height).abs() < px(1.));
+            // The transcript has a 16px inset. The preview should leave only the
+            // normal (16px) or compact (10px) gutters around its widest child.
+            let pane_width = studio.read(cx).transcript_scroll.viewport_bounds().left() - px(16.);
+            let controls = AnyWindowHandle::from(window)
+                .update(cx, |_, w, cx| studio.read(cx).playback_min_size(w))
+                .unwrap();
+            let gutter = (pane_width - regular.width.max(px(controls.width))) / 2.;
+            assert!(
+                (px(9.)..=px(17.)).contains(&gutter),
+                "Unexpected preview width {pane_width:?} for {regular:?} at {zoom}% (fa={fa})"
+            );
             assert!(
                 studio
                     .read(cx)
@@ -224,12 +235,6 @@ fn render_windows_studio() {
                     );
                     press("escape", w, cx);
                     assert!(!studio.read(cx).fill.open);
-                    studio.update(cx, |s, cx| s.toggle_preview(w, cx));
-                    w.refresh();
-                    w.draw(cx).clear();
-                    assert!(studio.read(cx).preview_size.height > regular.height);
-                    press("escape", w, cx);
-                    assert!(!studio.read(cx).expanded);
                     studio.update(cx, |s, cx| {
                         s.video = None;
                         s.edit(0, w, cx);
@@ -256,11 +261,6 @@ fn render_windows_studio() {
                         gpui_component::Theme::global(cx).font_size,
                         px(18. * zoom as f32 / 100.)
                     );
-                    studio.update(cx, |s, cx| s.toggle_preview(w, cx));
-                    w.draw(cx).clear();
-                    press("escape", w, cx);
-                    w.draw(cx).clear();
-                    assert!(studio.read(cx).draft.is_some() && !studio.read(cx).expanded);
                     press("ctrl-z", w, cx);
                     assert!(!studio.read(cx).has_unsaved_edits(cx));
                     assert_eq!(input.read(cx).value(), "سلام دنیا");

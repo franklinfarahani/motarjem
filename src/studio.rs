@@ -65,7 +65,6 @@ struct Studio {
     show_setup: bool,
     show_download_details: bool,
     inspector_scroll: ScrollHandle,
-    expanded: bool,
     line_width: u32,
     progress: Option<(Arc<Progress>, u64)>,
     update: updates::State,
@@ -185,7 +184,6 @@ impl Studio {
             show_setup: false,
             show_download_details: false,
             inspector_scroll: ScrollHandle::new(),
-            expanded: false,
             line_width: 480,
             progress: None,
             update: updates::State::Idle,
@@ -261,12 +259,6 @@ impl Studio {
             })
     }
     fn status_text(&self) -> &'static str {
-        // Expanded preview hides the editor and its inline warning.
-        if self.expanded
-            && let Some(warning) = self.caption_warning()
-        {
-            return warning;
-        }
         self.tr(self.status.0, self.status.1)
     }
     fn fail(&mut self, e: anyhow::Error, fallback: Status) {

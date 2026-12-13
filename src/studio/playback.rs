@@ -55,7 +55,6 @@ impl Studio {
         self.tab = Tab::Studio;
         self.revision += 1;
         self.clear_frame(cx);
-        self.expanded = false;
         self.fill.close();
         self.effect_color.close();
         self.sliders.cancel_drag(cx);
