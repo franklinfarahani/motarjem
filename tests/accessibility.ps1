@@ -195,13 +195,10 @@ function Test-Studio([string]$Video, [switch]$Invalid) {
             if ($heading.Current.BoundingRectangle.Top -lt $filter.Current.BoundingRectangle.Bottom) {
                 throw 'Downloads opened scrolled past the first heading'
             }
-            $null = Wait-Control 'Import folder • Whisper Small'
-            $null = Wait-Control 'Import folder • Whisper Base.en'
-            $null = Wait-Control 'Import folder • Vosk Persian Small'
-            $null = Wait-Control 'Import folder • Taraneh Base'
-            $null = Wait-Control 'Import folder • Marian EN → FA'
-            $null = Wait-Control 'Import folder • HPLT + OPUS'
-            $null = Wait-Control 'Import folder • M2M100 418M'
+            foreach ($model in 'Whisper Small', 'Whisper Base.en', 'Vosk Persian Small', 'Taraneh Base',
+                               'Marian EN → FA', 'HPLT + OPUS', 'M2M100 418M') {
+                $null = Wait-Control "Import folder • $model"
+            }
             $null = Wait-Control 'Import file • Argos EN → FA'
             Toggle-Control 'Installed only'
             $null = Wait-Control 'Nothing installed here yet. Turn off “Installed only” to see downloads.'

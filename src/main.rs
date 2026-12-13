@@ -7,7 +7,6 @@ mod editor;
 mod inspector;
 mod palette;
 mod persian;
-use palette::colors;
 mod titlebar;
 mod updates;
 mod view;
@@ -26,6 +25,7 @@ use motarjem::{
     media::{self, Cue, Style, clock},
     player,
 };
+use palette::colors;
 use rfd::{FileDialog, MessageDialog};
 use std::{
     cell::RefCell,
@@ -464,7 +464,7 @@ impl Studio {
         self.playing = Some(cx.spawn(async move |this, cx| {
             let mut first = true;
             while let Ok(picture) = rx.recv().await {
-                let Ok(playing) = this.update(cx, |s, cx| {
+                let Ok(true) = this.update(cx, |s, cx| {
                     match picture {
                         Ok(frame) => {
                             if first && !s.mute && !frame.sound && s.source != Source::VideoOnly {
@@ -495,11 +495,8 @@ impl Studio {
                     cx.notify();
                     true
                 }) else {
-                    break;
-                };
-                if !playing {
                     return;
-                }
+                };
             }
             this.update(cx, |s, cx| {
                 s.stop();
@@ -602,22 +599,19 @@ impl Studio {
                     return;
                 }
                 s.loading = false;
+                s.clear_frame(cx);
                 match result {
                     Ok((frame, overlay)) => {
-                        s.clear_frame(cx);
                         s.overlay = overlay;
                         s.frame = Some(frame);
                     }
-                    Err(e) => {
-                        s.clear_frame(cx);
-                        s.fail(
-                            e,
-                            Status(
-                                "Preview failed. Try another point in the video.",
-                                "پیش‌نمایش آماده نشد. زمان دیگری را در ویدیو انتخاب کنید.",
-                            ),
-                        )
-                    }
+                    Err(e) => s.fail(
+                        e,
+                        Status(
+                            "Preview failed. Try another point in the video.",
+                            "پیش‌نمایش آماده نشد. زمان دیگری را در ویدیو انتخاب کنید.",
+                        ),
+                    ),
                 }
                 cx.notify()
             })

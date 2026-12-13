@@ -32,8 +32,8 @@ fn main() -> Result<()> {
     };
     let mut sheet = GrayImage::new(7 * 320, (FONTS.len() as u32).div_ceil(7) * 96);
     for (index, font) in FONTS.iter().enumerate() {
-        let path = PathBuf::from(format!("target/fonts/{}.ttf", font.name));
         if font.name != NOTO {
+            let path = PathBuf::from(format!("target/fonts/{}.ttf", font.name));
             db.install(&font.name, Some(&path), &Progress::default())?;
         }
         let style = Style {
@@ -41,11 +41,10 @@ fn main() -> Result<()> {
             crop: true,
             ..Style::default()
         };
-        let frame =
+        let mut mask =
             image::load_from_memory(&preview(&db, &source, Some(&cue), &style)?)?.into_luma8();
         // Drop the dark outline and shadow, then center the visible ink. Baselines
         // vary considerably between Nastaliq, Naskh and display faces.
-        let mut mask = frame;
         let (mut left, mut top, mut right, mut bottom) = (mask.width(), mask.height(), 0, 0);
         for (x, y, p) in mask.enumerate_pixels_mut() {
             p[0] = (p[0].saturating_sub(30) as u16 * 255 / 225) as u8;

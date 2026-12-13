@@ -250,21 +250,14 @@ impl Accessible {
                 .chars()
                 .zip(value.chars().skip(1))
                 .enumerate()
-                .filter_map(|(i, (prev, next))| {
-                    (prev.is_whitespace() && !next.is_whitespace())
-                        .then(|| u8::try_from(i + 1).ok())
-                        .flatten()
-                })
+                .filter(|(_, (prev, next))| prev.is_whitespace() && !next.is_whitespace())
+                .filter_map(|(i, _)| u8::try_from(i + 1).ok())
                 .collect::<Vec<_>>(),
         );
         run.set_value(value.clone());
         let pos = |end| accesskit::TextPosition {
             node: run_id,
-            character_index: String::from_utf16_lossy(
-                &value.encode_utf16().take(end).collect::<Vec<_>>(),
-            )
-            .chars()
-            .count(),
+            character_index: char::decode_utf16(value.encode_utf16().take(end)).count(),
         };
         let range = field.selected();
         let node = self.node();
@@ -402,7 +395,8 @@ impl Control {
         self
     }
     pub fn describe(mut self, details: &str) -> Self {
-        self.label.push_str(&format!(" • {details}"));
+        self.label.push_str(" • ");
+        self.label.push_str(details);
         self
     }
     pub fn checked(mut self, selected: bool) -> Self {

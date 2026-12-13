@@ -122,12 +122,12 @@ def translate_ct2(folder, engine, texts):
     tokenizer = sentencepiece.SentencePieceProcessor(model_file=str(folder / filename))
     translator = ctranslate2.Translator(str(folder if madlad else folder / "model"),
                                         device="cpu", compute_type="int8", intra_threads=THREADS)
-    tokens = []
-    for text in texts:
-        if madlad:
-            tokens.append(tokenizer.encode("<2fa> " + text, out_type=str) + ["</s>"])
-        else:
-            tokens.append(tokenizer.encode(text, out_type=str))
+    tokens = [
+        tokenizer.encode("<2fa> " + text, out_type=str) + ["</s>"]
+        if madlad
+        else tokenizer.encode(text, out_type=str)
+        for text in texts
+    ]
     results = translator.translate_batch(tokens, beam_size=4, max_batch_size=4,
                                          max_decoding_length=180, replace_unknowns=True)
     return [tokenizer.decode(result.hypotheses[0]) for result in results]

@@ -1,4 +1,4 @@
-// Run only in the prepare and sign steps. Cargo never receives the signing key.
+// Only prepare and sign receive the signing key from the release workflow.
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign } from "node:crypto";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 
@@ -7,7 +7,6 @@ if (mode === "keygen") {
   if (process.stdout.isTTY) throw Error("Redirect the private key to secure storage");
   const { privateKey } = generateKeyPairSync("ed25519");
   process.stdout.write(privateKey.export({ type: "pkcs8", format: "der" }).toString("base64"));
-  process.exitCode = 0;
 } else {
   const key = createPrivateKey({
     key: Buffer.from(process.env.MOTARJEM_SIGNING_KEY, "base64"), type: "pkcs8", format: "der",

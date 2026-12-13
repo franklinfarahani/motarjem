@@ -30,6 +30,12 @@ pub struct FileSpec {
     pub size: u64,
 }
 
+impl FileSpec {
+    fn filename(&self) -> &str {
+        self.url.rsplit('/').next().unwrap()
+    }
+}
+
 #[derive(Deserialize)]
 pub struct Font {
     pub name: String,
@@ -186,8 +192,7 @@ impl Library {
                             })
                     }),
                 _ if lookup(id).is_some() => PACKS[id].iter().all(|spec| {
-                    let name = spec.url.rsplit('/').next().unwrap();
-                    dir.join(name)
+                    dir.join(spec.filename())
                         .metadata()
                         .is_ok_and(|m| m.is_file() && m.len() == spec.size)
                 }),
@@ -222,7 +227,7 @@ impl Library {
         let stage = Builder::new().prefix(".install-").tempdir_in(&self.0)?;
         let dir = stage.path();
         for file in files {
-            let name = file.url.rsplit('/').next().unwrap();
+            let name = file.filename();
             let dest = dir.join("payload");
             let prior = progress.done.load(Ordering::Relaxed);
             if let Some(input) = existing {
@@ -324,24 +329,30 @@ pub struct Progress {
     pub cancel: AtomicBool,
 }
 
+pub(crate) fn https_curl() -> Result<Command> {
+    let curl = PathBuf::from(env::var_os("SystemRoot").context("Windows directory missing")?)
+        .join("System32/curl.exe");
+    let mut command = Command::new(curl);
+    command.creation_flags(NO_CONSOLE).args([
+        "-q",
+        "--proto",
+        "=https",
+        "--proto-redir",
+        "=https",
+        "-fsSL",
+    ]);
+    Ok(command)
+}
+
 pub(crate) fn download(
     spec: &FileSpec,
     dest: &Path,
     progress: &Progress,
     prior: u64,
 ) -> Result<()> {
-    let curl = PathBuf::from(env::var_os("SystemRoot").context("Windows directory missing")?)
-        .join("System32/curl.exe");
-    let mut command = Command::new(curl);
+    let mut command = https_curl()?;
     command
-        .creation_flags(NO_CONSOLE)
         .args([
-            "-q",
-            "--proto",
-            "=https",
-            "--proto-redir",
-            "=https",
-            "-fsSL",
             "--retry",
             "3",
             "--connect-timeout",

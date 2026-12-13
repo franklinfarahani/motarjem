@@ -531,6 +531,7 @@ impl Studio {
     ) -> Div {
         let cue = &self.cues[index];
         let warning = self.caption_warning();
+        let position_changed = self.position_changed();
         v_flex()
             .flex_1()
             .min_w_0()
@@ -595,7 +596,7 @@ impl Studio {
                 h_flex()
                     .when(self.prefs.fa, |v| v.justify_end())
                     .child(self.text(
-                        if self.position_changed() {
+                        if position_changed {
                             self.tr(
                                 "Apply saves this position for all captions.",
                                 "با «اعمال»، این موقعیت برای همهٔ زیرنویس‌ها ذخیره می‌شود.",
@@ -607,7 +608,7 @@ impl Studio {
                             )
                         },
                         14.,
-                        if self.position_changed() {
+                        if position_changed {
                             colors().accent
                         } else {
                             colors().soft

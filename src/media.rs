@@ -31,12 +31,13 @@ pub struct Style {
 
 impl Default for Style {
     fn default() -> Self {
+        let prefs = Settings::default();
         Self {
-            font: NOTO.into(),
+            font: prefs.font,
             crop: false,
             yellow: false,
-            caption_x: Settings::default().caption_x,
-            caption_y: Settings::default().caption_y,
+            caption_x: prefs.caption_x,
+            caption_y: prefs.caption_y,
         }
     }
 }

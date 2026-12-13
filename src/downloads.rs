@@ -83,7 +83,7 @@ impl Studio {
 
     pub fn install(
         &mut self,
-        ids: Vec<String>,
+        mut ids: Vec<String>,
         existing: Option<PathBuf>,
         generate: bool,
         cx: &mut Context<Self>,
@@ -92,7 +92,6 @@ impl Studio {
             return;
         }
         self.stop();
-        let mut ids = ids;
         if ids.len() == 1 && needs_conversion(&ids[0]) && !self.db.ready("python") {
             if existing.is_some() {
                 self.status(Status(
@@ -113,12 +112,11 @@ impl Studio {
             Status("Downloading and installing…", "در حال دانلود و نصب…")
         });
         let db = self.db.clone();
-        let packages = ids.clone();
         let task = cx.background_executor().spawn(async move {
-            for id in packages {
-                db.install(&id, existing.as_deref(), &signal)?;
+            for id in &ids {
+                db.install(id, existing.as_deref(), &signal)?;
             }
-            anyhow::Ok(())
+            anyhow::Ok(ids)
         });
         cx.spawn(async move |this, cx| {
             let result = task.await;
@@ -126,7 +124,7 @@ impl Studio {
                 s.busy = false;
                 s.progress = None;
                 match result {
-                    Ok(()) => {
+                    Ok(ids) => {
                         s.status(if importing {
                             Status("Model imported", "مدل وارد شد")
                         } else {

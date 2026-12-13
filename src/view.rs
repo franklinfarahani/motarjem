@@ -8,6 +8,10 @@ pub(super) struct CachedLine {
 
 const PREVIEW_SHARE: f32 = 0.44;
 
+fn contains_arabic(text: &str) -> bool {
+    text.chars().any(|c| ('\u{0600}'..='\u{06ff}').contains(&c))
+}
+
 // Shape at bounded widths so resizing does not rerasterize every cue on every pixel.
 fn transcript_width(window_width: f32) -> u32 {
     let available = window_width * (1. - PREVIEW_SHARE) - 72.;
@@ -178,7 +182,7 @@ impl Studio {
     pub fn text(&self, text: &str, size: f32, color: u32, max: f32) -> AnyElement {
         let size = (size * self.scale()).round();
         // Keep Latin units after their localized amounts, even in the RTL interface.
-        let rtl = text.chars().any(|c| ('\u{0600}'..='\u{06ff}').contains(&c));
+        let rtl = contains_arabic(text);
         let localized;
         let text = if self.prefs.fa && text.contains(|c: char| c.is_ascii_digit()) {
             // Preserve the file format name in mixed Farsi and Latin labels.
@@ -231,7 +235,7 @@ impl Studio {
             .disabled(disabled)
             .when(disabled, |b| b.text_color(rgb(color)))
             .when(self.prefs.zoom >= 120, |b| b.compact());
-        if text.chars().any(|c| ('\u{600}'..='\u{6ff}').contains(&c)) {
+        if contains_arabic(text) {
             // Leave room for the full download size on Farsi buttons at 150% zoom.
             button.child(self.text(text, 14., color, 420.))
         } else {
@@ -270,46 +274,30 @@ impl Studio {
         disabled: bool,
         cx: &App,
     ) -> accessibility::Control {
-        let ink = if on {
-            colors().on_selected
+        let palette = colors();
+        let (ink, background, border) = if on {
+            (
+                palette.on_selected,
+                palette.selected,
+                palette.text(0x9483e2),
+            )
         } else {
-            colors().soft
+            (palette.soft, palette.canvas, palette.track)
+        };
+        let interaction = |color| {
+            if on && palette.contrast {
+                palette.selected
+            } else {
+                palette.surface(color)
+            }
         };
         self.labeled(id, label, ink, disabled).checked(on).custom(
             ButtonCustomVariant::new(cx)
-                .color(
-                    rgb(if on {
-                        colors().selected
-                    } else {
-                        colors().canvas
-                    })
-                    .into(),
-                )
+                .color(rgb(background).into())
                 .foreground(rgb(ink).into())
-                .border(
-                    rgb(if on {
-                        colors().text(0x9483e2)
-                    } else {
-                        colors().track
-                    })
-                    .into(),
-                )
-                .hover(
-                    rgb(if on && colors().contrast {
-                        colors().selected
-                    } else {
-                        colors().surface(0x343953)
-                    })
-                    .into(),
-                )
-                .active(
-                    rgb(if on && colors().contrast {
-                        colors().selected
-                    } else {
-                        colors().surface(0x484270)
-                    })
-                    .into(),
-                ),
+                .border(rgb(border).into())
+                .hover(rgb(interaction(0x343953)).into())
+                .active(rgb(interaction(0x484270)).into()),
         )
     }
 
@@ -321,7 +309,7 @@ impl Studio {
         }
     }
 
-    fn title_bar(&self) -> gpui_component::TitleBar {
+    fn title_bar(&self, height: f32) -> gpui_component::TitleBar {
         let mut logo = h_flex().gap(px(3.)).items_center().mr_1();
         for h in [11., 21., 30., 17., 24., 12.] {
             logo = logo.child(
@@ -333,7 +321,7 @@ impl Studio {
             );
         }
         gpui_component::TitleBar::new()
-            .h(px((38. * self.scale()).max(36.)))
+            .h(px(height))
             .bg(rgb(colors().canvas))
             .border_color(rgb(colors().edge))
             .child(
@@ -464,12 +452,11 @@ impl Studio {
         } else if let Some(frame) = self.frame.clone() {
             screen = screen.child(img(frame).size_full());
         } else {
-            let msg = if needs_tools
-                || !(self.loading || self.source == Source::Checking || self.playing.is_some())
-            {
-                self.tr("Preview unavailable", "پیش‌نمایش در دسترس نیست")
-            } else {
+            let loading = self.loading || self.source == Source::Checking || self.playing.is_some();
+            let msg = if loading && !needs_tools {
                 self.tr("Loading…", "در حال بارگذاری…")
+            } else {
+                self.tr("Preview unavailable", "پیش‌نمایش در دسترس نیست")
             };
             screen = screen.child(self.text(msg, 14., colors().soft, (width - 10.).max(1.)));
         }
@@ -899,10 +886,11 @@ impl Studio {
             .px(px(16.))
             .justify_center()
             .gap_3();
-        if self.video.is_none() || (needs_tools && self.cues.is_empty()) {
+        let ready = !self.cues.is_empty();
+        if self.video.is_none() || (needs_tools && !ready) {
             return self.video_setup(body, cx);
         }
-        if self.cues.is_empty() && self.source != Source::WithAudio {
+        if !ready && self.source != Source::WithAudio {
             let message = match self.source {
                 Source::VideoOnly => self.tr(
                     "Choose a video with speech to generate captions.",
@@ -937,7 +925,6 @@ impl Studio {
                     },
                 );
         }
-        let ready = !self.cues.is_empty();
         let transcript_toggle = if ready {
             let toggle = self
                 .button(
@@ -1039,10 +1026,10 @@ impl Studio {
             )
         };
         let missing = self.db.needed(&self.prefs, lang);
-        let size = amount(missing.iter().map(|id| size_of(id)).sum());
         let action = if needs_tools {
             self.tr("Open Tools", "رفتن به ابزارها").into()
         } else if !missing.is_empty() {
+            let size = amount(missing.iter().map(|id| size_of(id)).sum());
             format!(
                 "{}  •  {}",
                 self.tr("Download & generate", "دانلود و ساخت زیرنویس"),
@@ -1356,7 +1343,8 @@ impl Render for Studio {
             release_image(line.image.clone(), cx);
             false
         });
-        titlebar::install(window, (38. * self.scale()).max(36.));
+        let title_height = (38. * self.scale()).max(36.);
+        titlebar::install(window, title_height);
         if window.focused(cx).is_none() {
             window.focus(&self.focus);
         }
@@ -1450,7 +1438,7 @@ impl Render for Studio {
                 MouseButton::Left,
                 cx.listener(|s, e: &MouseUpEvent, _, cx| s.end_drag(e.position, cx)),
             )
-            .child(self.title_bar())
+            .child(self.title_bar(title_height))
             .when(!self.expanded, |v| v.child(self.header(cx)))
             .child(if self.tab == Tab::Studio {
                 let needs_tools = self.video.is_some() && !self.db.ready("video");

@@ -1,6 +1,6 @@
 //! Only tagged release builds have a feed and trust anchor. No runtime URL
 //! overrides. The version, platform, size and digest must all be signed.
-use crate::library::{FileSpec, NO_CONSOLE, Progress, download, run_download, verify};
+use crate::library::{FileSpec, NO_CONSOLE, Progress, download, https_curl, run_download, verify};
 use anyhow::{Context, Result, ensure};
 use ring::signature::{ED25519, UnparsedPublicKey};
 use semver::Version;
@@ -94,38 +94,21 @@ impl Feed {
     }
 
     fn latest(&self) -> Result<Release> {
-        let curl = PathBuf::from(env::var_os("SystemRoot").context("Windows directory missing")?)
-            .join("System32/curl.exe");
-        let out = Command::new(curl)
-            .creation_flags(NO_CONSOLE)
-            .args([
-                "-q",
-                "--proto",
-                "=https",
-                "--proto-redir",
-                "=https",
-                "-fsSL",
-                "--max-time",
-                "20",
-                "--max-filesize",
-                "16384",
-            ])
+        let mut out = https_curl()?
+            .args(["--max-time", "20", "--max-filesize", "16384"])
             .arg(format!(
                 "https://github.com/{}/releases/latest/download/update.json",
                 self.repo
             ))
             .output()?;
         let private = out.status.code() == Some(22);
-        let out = if private {
-            let out = self.private_asset("update.json")?.output()?;
+        if private {
+            out = self.private_asset("update.json")?.output()?;
             ensure!(
                 out.status.success(),
                 "Cannot read private releases. Check repository access and gh auth login."
             );
-            out
-        } else {
-            out
-        };
+        }
         ensure!(
             out.status.success() && out.stdout.len() <= 16384,
             "Could not check for updates"
