@@ -1,16 +1,61 @@
 //! GPUI 0.2.2 answers WM_NCHITTEST using the previous mouse move. Use the
 //! event's actual coordinates, including the first click after a window moves.
-use gpui::Window;
+use gpui::{Bounds, Pixels, Size, Window, point, px, size};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows_sys::Win32::{
     Foundation::{HWND, POINT, RECT},
-    Graphics::Gdi::ScreenToClient,
+    Graphics::Gdi::{
+        GetMonitorInfoW, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint, ScreenToClient,
+    },
     UI::{
         Input::KeyboardAndMouse::{GetCapture, ReleaseCapture, SetCapture},
         Shell::{DefSubclassProc, SetWindowSubclass},
         WindowsAndMessaging::*,
     },
 };
+
+pub fn minimum_size() -> Size<Pixels> {
+    size(px(950.), px(620.))
+}
+
+// GPUI 0.2.2 reports full monitor bounds, but uses WINDOWPLACEMENT work-area
+// coordinates when opening a normal window. Keep the taskbar outside the editor.
+pub fn initial_bounds(cx: &gpui::App) -> Bounds<Pixels> {
+    let mut work = Bounds::maximized(None, cx).size;
+    let mut info: MONITORINFO = unsafe { std::mem::zeroed() };
+    info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+    let monitor = unsafe { MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY) };
+    if unsafe { GetMonitorInfoW(monitor, &mut info) } != 0 {
+        let screen = info.rcMonitor;
+        let area = info.rcWork;
+        // Convert the physical work area to the logical pixels of this display.
+        work.width *= (area.right - area.left) as f32 / (screen.right - screen.left) as f32;
+        work.height *= (area.bottom - area.top) as f32 / (screen.bottom - screen.top) as f32;
+    }
+    centered_editor(work)
+}
+
+fn centered_editor(work: Size<Pixels>) -> Bounds<Pixels> {
+    let min = minimum_size();
+    let width = (work.width - px(48.)).clamp(min.width, px(1440.));
+    let height = (work.height - px(48.)).clamp(min.height, px(900.));
+    let x = ((work.width - width) / 2.).max(px(0.));
+    let y = ((work.height - height) / 2.).max(px(0.));
+    Bounds::new(point(x, y), size(width, height))
+}
+
+#[test]
+fn window_fits_work_area_and_keeps_title_bar_reachable() {
+    let desktop = centered_editor(size(px(1920.), px(1032.)));
+    assert_eq!(desktop.size, size(px(1440.), px(900.)));
+    assert_eq!(desktop.origin, point(px(240.), px(66.)));
+    let laptop = centered_editor(size(px(1366.), px(720.)));
+    assert_eq!(laptop.size, size(px(1318.), px(672.)));
+    assert_eq!(laptop.origin, point(px(24.), px(24.)));
+    let small = centered_editor(size(px(960.), px(600.)));
+    assert_eq!(small.size, minimum_size());
+    assert_eq!(small.origin, point(px(5.), px(0.)));
+}
 
 pub fn install(window: &Window, height: f32) {
     let Ok(handle) = HasWindowHandle::window_handle(window) else {

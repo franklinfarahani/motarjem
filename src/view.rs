@@ -509,9 +509,13 @@ impl Studio {
         .min_w_0()
         .h_full();
         let side = compact && self.show_style;
+        let padding = if compact { 10. } else { 16. };
+        let player_width = (300. * self.scale()).clamp(384., 480.);
+        let narrow = !self.expanded
+            && f32::from(window.viewport_size().width) * PREVIEW_SHARE - 2. * padding < 440.;
         let player = v_flex()
             .flex_none()
-            .w(px(384.))
+            .w(px(player_width))
             .max_w_full()
             .gap(px(6.))
             .when(self.expanded, |v| {
@@ -529,8 +533,10 @@ impl Studio {
                     .on_click(cx.listener(|s, _, w, cx| s.toggle_preview(w, cx))),
                 )
             })
-            .when(loaded, |v| v.child(self.playback(compact, cx)))
-            .when(loaded && !compact, |v| v.child(self.inspector(false, cx)));
+            .when(loaded, |v| v.child(self.playback(narrow, cx)))
+            .when(loaded && self.show_style && !side, |v| {
+                v.child(self.inspector(false, cx))
+            });
         let stage = h_flex()
             .flex_1()
             .w_full()
@@ -557,8 +563,8 @@ impl Studio {
             .w(relative(PREVIEW_SHARE))
             .flex_none()
             .items_center()
-            .p(px(if compact { 12. } else { 16. }))
-            .gap(px(10.))
+            .p(px(padding))
+            .gap(px(if compact { 6. } else { 10. }))
             .child(stage)
             .when(!loaded, |v| {
                 v.child(self.text(
@@ -573,6 +579,20 @@ impl Studio {
                 ))
             })
             .when(loaded, |v| v.child(player))
+    }
+
+    pub(super) fn click_cue(
+        &mut self,
+        i: usize,
+        clicks: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if clicks == 2 {
+            self.edit(i, window, cx);
+        } else {
+            self.seek(self.cues[i].start, cx);
+        }
     }
 
     fn cue_row(&mut self, i: usize, cx: &Context<Self>) -> AnyElement {
@@ -594,6 +614,34 @@ impl Studio {
         let active = self.selected == Some(i);
         let (outline, stroke) = colors().cue_border(active);
         let time = cue.start;
+        let edit = self.tr("Edit caption", "ویرایش زیرنویس");
+        // Keep the action mounted for Tab and UI Automation, with no layout
+        // shift as the pointer or playhead moves between rows.
+        let pencil = self
+            .control(("edit", i))
+            .tooltip(edit)
+            .describe(&format!("{} • {}", self.number(&clock(time)), cue.text))
+            .icon(
+                Icon::default()
+                    .path("pencil.svg")
+                    .text_color(rgb(colors().ink)),
+            )
+            .small()
+            .custom(
+                ButtonCustomVariant::new(cx)
+                    .hover(rgb(colors().surface(0x484270)).into())
+                    .active(rgb(colors().surface(0x514780)).into()),
+            )
+            .when(!active, |b| {
+                b.opacity(0.)
+                    .group_hover("cue-row", |v| v.opacity(1.))
+                    .focus(|v| v.opacity(1.).border_color(rgb(colors().focus)))
+            })
+            .disabled(self.busy)
+            .on_click(cx.listener(move |s, _, window, cx| {
+                cx.stop_propagation();
+                s.edit(i, window, cx);
+            }));
         div()
             .pb(px(8.))
             .pr(px(16.))
@@ -601,6 +649,7 @@ impl Studio {
             .child(
                 v_flex()
                     .id(("cue", i))
+                    .group("cue-row")
                     .track_focus(&self.row_focus[i])
                     .flex_none()
                     // Keep row measurements stable as playback moves the thicker outline.
@@ -617,7 +666,9 @@ impl Studio {
                     }))
                     .cursor_pointer()
                     .hover(|v| v.bg(rgb(colors().surface(0x2d344b))))
-                    .on_click(cx.listener(move |s, _, _, cx| s.seek(time, cx)))
+                    .on_click(cx.listener(move |s, event: &ClickEvent, window, cx| {
+                        s.click_cue(i, event.click_count(), window, cx);
+                    }))
                     .child(
                         h_flex()
                             .justify_between()
@@ -635,23 +686,7 @@ impl Studio {
                                         clock(cue.end)
                                     ))),
                             )
-                            .child(
-                                self.button(
-                                    ("edit", i),
-                                    self.tr("Edit", "ویرایش"),
-                                    false,
-                                    self.busy,
-                                )
-                                .describe(&format!("{} • {}", clock(time), cue.text))
-                                .ghost()
-                                .small()
-                                .on_click(cx.listener(
-                                    move |s, _, window, cx| {
-                                        cx.stop_propagation();
-                                        s.edit(i, window, cx)
-                                    },
-                                )),
-                            ),
+                            .child(pencil),
                     )
                     .child(
                         h_flex()
@@ -723,6 +758,7 @@ impl Studio {
         self.button("font", &self.prefs.font, false, self.busy)
             .icon(IconName::ALargeSmall)
             .small()
+            .ghost()
             .on_click(cx.listener(|s, _, w, cx| s.switch(Tab::Fonts, w, cx)))
     }
 
@@ -734,12 +770,12 @@ impl Studio {
         }
     }
 
-    fn download_list(&self, missing: &[String], compact: bool) -> Div {
+    fn download_list(&self, missing: &[String]) -> Div {
         let mut list = v_flex()
-            .gap(px(if compact { 3. } else { 7. }))
+            .gap_2()
             .border_t_1()
             .border_color(rgb(colors().edge))
-            .pt(px(if compact { 6. } else { 14. }));
+            .pt_2();
         for id in missing {
             let (name, _, _) = self.pack_info(id);
             let role = match id.as_str() {
@@ -747,25 +783,26 @@ impl Studio {
                 _ if Self::is_translator(id) => self.tr("Translation", "ترجمه"),
                 _ => self.tr("Speech", "گفتار"),
             };
+            let size = amount(size_of(id));
+            let label = format!("{name} • {role} • {}", self.number(&size));
             list = list.child(
-                h_flex()
-                    .gap_2()
-                    .when(self.prefs.fa, |v| v.flex_row_reverse())
-                    .when(!compact, |v| {
-                        v.child(
-                            h_flex()
-                                .w(px(112. * self.scale()))
-                                .when(self.prefs.fa, |v| v.justify_end())
-                                .child(self.text(role, 14., colors().soft, 180.)),
+                self.access.expose(
+                    ElementId::Name(format!("setup-package-{id}").into()),
+                    accesskit::Role::Label,
+                    &label,
+                    h_flex()
+                        .gap_2()
+                        .flex_wrap()
+                        .when(self.prefs.fa, |v| v.flex_row_reverse())
+                        .child(
+                            div()
+                                .text_size(px(14. * self.scale()))
+                                .child(name.to_owned()),
                         )
-                    })
-                    .child(
-                        div()
-                            .text_size(px(14. * self.scale()))
-                            .child(name.to_owned()),
-                    )
-                    .child(div().flex_1())
-                    .child(self.text(&amount(size_of(id)), 14., colors().soft, 150.)),
+                        .child(self.text(role, 14., colors().soft, 150.))
+                        .child(div().flex_1())
+                        .child(self.text(&size, 14., colors().soft, 150.)),
+                ),
             );
         }
         list
@@ -879,7 +916,7 @@ impl Studio {
                 );
         }
         let ready = !self.cues.is_empty();
-        let body = if ready {
+        let transcript_toggle = if ready {
             let toggle = self
                 .button(
                     "toggle-setup",
@@ -904,12 +941,13 @@ impl Studio {
             if !self.show_setup {
                 return body.child(self.transcript(toggle, cx));
             }
-            body.child(toggle)
+            Some(toggle)
         } else {
-            body
+            None
         };
         let mut languages = h_flex()
             .gap_2()
+            .flex_wrap()
             .when(self.prefs.fa, |v| v.flex_row_reverse());
         for (index, (id, en, fa)) in LANGUAGES.iter().enumerate() {
             languages = languages.child(
@@ -936,80 +974,74 @@ impl Studio {
         } else {
             self.tr("Generate captions", "ساخت زیرنویس").into()
         };
-        let hint = match lang {
-            "fa" => self.tr(
-                "Farsi speech needs no translator.",
-                "گفتار فارسی به مترجم نیاز ندارد.",
-            ),
-            "en" => self.tr(
+        let hint = if lang == "fa" {
+            self.tr(
+                "Farsi speech needs no translation model.",
+                "گفتار فارسی به مدل ترجمه نیاز ندارد.",
+            )
+            .to_owned()
+        } else if let Some(translator) = missing.iter().find(|id| Self::is_translator(id)) {
+            let size = amount(size_of(translator));
+            if self.prefs.fa {
+                // Keep the size in the same script as the surrounding, wrapping label.
+                let size = self
+                    .number(&size)
+                    .replace('.', "٫")
+                    .replace(" GB", " گیگابایتی")
+                    .replace(" MB", " مگابایتی")
+                    .replace(" KB", " کیلوبایتی");
+                format!("با انتخاب «فارسی»، دانلود مدل ترجمهٔ {size} لازم نیست.")
+            } else {
+                let size = size.replace(' ', "\u{a0}");
+                format!("For Persian speech, choose Farsi to skip the {size} translator.")
+            }
+        } else if lang == "en" {
+            self.tr(
                 "English speech is translated into Farsi.",
                 "گفتار انگلیسی به فارسی ترجمه می‌شود.",
-            ),
-            _ if missing.iter().any(|id| Self::is_translator(id)) => self.tr(
-                "Farsi skips the translator download.",
-                "با انتخاب فارسی، مترجم دانلود نمی‌شود.",
-            ),
-            _ => self.tr(
-                "The translator is already installed.",
-                "مترجم از قبل نصب شده است.",
-            ),
+            )
+            .to_owned()
+        } else {
+            self.tr(
+                "The spoken language is detected automatically.",
+                "زبان گفتار به‌صورت خودکار تشخیص داده می‌شود.",
+            )
+            .to_owned()
         };
 
         let compact = f32::from(window.viewport_size().height) < 500. * self.scale();
-        let show_downloads = !ready && !missing.is_empty();
-        let models = || {
-            self.button("change-model", self.tr("Models", "مدل‌ها"), false, self.busy)
-                .small()
-                .ghost()
-                .icon(IconName::Settings2)
-                .on_click(cx.listener(|s, _, w, cx| s.switch(Tab::Models, w, cx)))
-        };
-        let inline_models = compact && show_downloads;
-        let setup = body
-            .when(compact, |v| v.gap(px(8.)))
-            .child(
-                v_flex()
-                    .gap(px(if compact { 6. } else { 12. }))
-                    .when(self.prefs.fa, |v| v.items_end())
-                    .when(!ready && !compact, |v| {
-                        v.child(div().font_weight(FontWeight::SEMIBOLD).child(self.text(
-                            self.tr("Generate Farsi captions", "ساخت زیرنویس فارسی"),
-                            27.,
-                            colors().ink,
-                            440.,
-                        )))
-                    })
-                    .child(
-                        h_flex()
-                            .w_full()
-                            .justify_between()
-                            .when(self.prefs.fa, |v| v.flex_row_reverse())
-                            .child(self.text(
-                                self.tr("Spoken language", "زبان گفتار"),
-                                14.,
-                                colors().ink,
-                                220.,
-                            ))
-                            .when(inline_models, |v| v.child(models())),
-                    )
-                    .child(languages)
-                    .when(show_downloads, |v| {
-                        v.child(self.text(hint, 14., colors().soft, 470.))
-                    })
-                    .when(!inline_models, |v| {
-                        v.child(
-                            h_flex()
-                                .gap_2()
-                                .when(self.prefs.fa, |v| v.flex_row_reverse())
-                                .child(self.font_button(cx))
-                                .child(models()),
-                        )
-                    }),
-            )
-            .when(show_downloads, |v| {
-                v.child(self.download_list(&missing, compact))
-            })
-            .child(
+        let title = self.tr("Spoken language", "زبان گفتار");
+        let mut rows = Vec::new();
+        if let Some(toggle) = transcript_toggle {
+            rows.push(("setup-transcript", v_flex().child(toggle)));
+        }
+        rows.push((
+            "setup-language",
+            v_flex()
+                .gap_2()
+                .when(self.prefs.fa, |v| v.items_end())
+                .child(self.access.expose(
+                    "setup-language-label",
+                    accesskit::Role::Heading,
+                    title,
+                    div().font_weight(FontWeight::SEMIBOLD).child(self.text(
+                        title,
+                        if compact { 20. } else { 25. },
+                        colors().ink,
+                        440.,
+                    )),
+                ))
+                .child(languages)
+                .child(self.access.expose(
+                    "setup-language-hint",
+                    accesskit::Role::Label,
+                    &hint,
+                    self.text(&hint, 14., colors().soft, 560.),
+                )),
+        ));
+        rows.push((
+            "setup-action",
+            v_flex().child(
                 self.button("go", &action, !ready, self.busy)
                     .when(!ready, |b| b.large())
                     .loading(self.busy && !ready)
@@ -1020,21 +1052,82 @@ impl Studio {
                             s.generate(cx)
                         }
                     })),
-            );
-        // Only the setup form may grow taller than the available space.
-        // Keep its top reachable at high zoom, including a wrapped footer.
-        v_flex()
+            ),
+        ));
+        if !needs_tools && !missing.is_empty() {
+            let details = if self.show_download_details {
+                self.tr("Hide download details", "پنهان کردن جزئیات دانلود")
+            } else {
+                self.tr("Show download details", "نمایش جزئیات دانلود")
+            };
+            rows.push((
+                "setup-download-summary",
+                h_flex().when(self.prefs.fa, |v| v.justify_end()).child(
+                    self.button("setup-download-toggle", details, false, false)
+                        .small()
+                        .ghost()
+                        .icon(if self.show_download_details {
+                            IconName::ChevronUp
+                        } else {
+                            IconName::ChevronDown
+                        })
+                        .checked(self.show_download_details)
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            s.show_download_details = !s.show_download_details;
+                            cx.notify();
+                        })),
+                ),
+            ));
+            if self.show_download_details {
+                rows.push(("setup-download-packages", self.download_list(&missing)));
+            }
+        }
+        rows.push((
+            "setup-options",
+            h_flex()
+                .gap_2()
+                .flex_wrap()
+                .border_t_1()
+                .border_color(rgb(colors().edge))
+                .pt_2()
+                .when(self.prefs.fa, |v| v.flex_row_reverse())
+                .child(self.font_button(cx))
+                .child(
+                    self.button("change-model", self.tr("Models", "مدل‌ها"), false, self.busy)
+                        .small()
+                        .ghost()
+                        .icon(IconName::Settings2)
+                        .on_click(cx.listener(|s, _, w, cx| s.switch(Tab::Models, w, cx))),
+                ),
+        ));
+        let last = rows.len() - 1;
+        let setup = v_flex()
+            .id("caption-setup")
+            .track_scroll(&self.setup_scroll)
             .flex_1()
             .min_w_0()
             .min_h_0()
+            .overflow_y_scroll()
+            .px_4()
+            .py(px(if compact { 12. } else { 24. }))
+            .children(rows.into_iter().enumerate().map(|(index, (id, row))| {
+                ScrollRow {
+                    index,
+                    scroll: self.setup_scroll.clone(),
+                    row: row
+                        .id(id)
+                        .flex_none()
+                        .w_full()
+                        .max_w(px(560. * self.scale()))
+                        .mx_auto()
+                        .when(index != last, |v| v.mb(px(if compact { 8. } else { 16. })))
+                        .when(index == 0, |v| v.mt(auto()))
+                        .when(index == last, |v| v.mb(auto())),
+                }
+            }));
+        scroll_area(setup, &self.setup_scroll)
+            .min_w_0()
             .bg(rgb(colors().panel))
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_h_0()
-                    .child(setup.flex_none().min_h(relative(1.)))
-                    .overflow_y_scrollbar(),
-            )
     }
 
     fn footer(&self, cx: &Context<Self>) -> Div {
@@ -1097,19 +1190,6 @@ impl Studio {
                         .small()
                         .on_click(move |_, _, _| cancel.cancel.store(true, Ordering::Relaxed)),
                 );
-        } else if self.draft.is_some()
-            && !self.error
-            && self.overlay.as_ref().is_some_and(|o| o.near_edge)
-        {
-            foot = foot.child(self.text(
-                self.tr(
-                    "Caption near edge. Shorten or move it.",
-                    "متن نزدیک لبه است. آن را کوتاه یا جابه‌جا کنید.",
-                ),
-                14.,
-                colors().text(0xffd28a),
-                560.,
-            ));
         } else {
             foot = foot
                 .child(self.text(
@@ -1117,6 +1197,8 @@ impl Studio {
                     14.,
                     if self.error {
                         colors().text(0xffb4a8)
+                    } else if self.expanded && self.caption_warning().is_some() {
+                        colors().text(0xffd28a)
                     } else {
                         colors().soft
                     },

@@ -530,6 +530,7 @@ impl Studio {
         cx: &Context<Self>,
     ) -> Div {
         let cue = &self.cues[index];
+        let warning = self.caption_warning();
         v_flex()
             .flex_1()
             .min_w_0()
@@ -559,7 +560,11 @@ impl Studio {
                     .bg(rgb(colors().canvas))
                     .rounded_lg()
                     .border_1()
-                    .border_color(rgb(colors().accent))
+                    .border_color(rgb(if warning.is_some() {
+                        colors().text(0xffd28a)
+                    } else {
+                        colors().accent
+                    }))
                     .p(px(12.))
                     .child(
                         self.access
@@ -572,6 +577,20 @@ impl Studio {
                             .caption(input, cx),
                     ),
             )
+            .when_some(warning, |v, message| {
+                v.child(
+                    self.access
+                        .expose(
+                            "caption-warning",
+                            accesskit::Role::Status,
+                            message,
+                            h_flex()
+                                .when(self.prefs.fa, |v| v.justify_end())
+                                .child(self.text(message, 14., colors().text(0xffd28a), 460.)),
+                        )
+                        .live(false),
+                )
+            })
             .child(
                 h_flex()
                     .when(self.prefs.fa, |v| v.justify_end())

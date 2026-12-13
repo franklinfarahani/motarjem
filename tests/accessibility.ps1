@@ -14,9 +14,9 @@ public static class StudioWindow {
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll", SetLastError = true)]
     static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int height, uint flags);
-    public static void ShowOffscreen(IntPtr h) {
+    public static void ShowOffscreen(IntPtr h, bool compact) {
         const uint NoZOrder = 0x0004, NoActivate = 0x0010, Show = 0x0040;
-        if (!SetWindowPos(h, IntPtr.Zero, -30000, 0, 1100, 780, NoZOrder | NoActivate | Show))
+        if (!SetWindowPos(h, IntPtr.Zero, -30000, 0, compact ? 950 : 1100, compact ? 620 : 780, NoZOrder | NoActivate | Show))
             throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
     }
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int msg, int key, int data);
@@ -43,7 +43,7 @@ function Wait-Control([string]$Name) {
         # GPUI can apply its startup placement after the HWND is created.
         # A hidden window may still expose its first frame but cannot repaint.
         if (![StudioWindow]::IsWindowVisible($h)) {
-            [StudioWindow]::ShowOffscreen($h)
+            [StudioWindow]::ShowOffscreen($h, $compact)
             Start-Sleep -Milliseconds 50
             continue
         }
@@ -58,6 +58,36 @@ function Wait-Control([string]$Name) {
 function Invoke-Control([string]$Name) {
     $item = Wait-Control $Name
     $item.GetCurrentPattern([InvokePattern]::Pattern).Invoke()
+}
+
+function Toggle-Control([string]$Name) {
+    $item = Wait-Control $Name
+    $item.GetCurrentPattern([TogglePattern]::Pattern).Toggle()
+}
+
+function Test-Setup {
+    $heading = Wait-Control 'Spoken language'
+    if ($heading.Current.BoundingRectangle.Top -lt $open.Current.BoundingRectangle.Bottom) {
+        throw 'Setup opened scrolled past the spoken language heading'
+    }
+    Toggle-Control 'Show download details'
+    $null = Wait-Control 'Hide download details'
+    $window = [AutomationElement]::FromHandle($h)
+    $packages = $window.FindAll([TreeScope]::Descendants, [Condition]::TrueCondition) |
+        ForEach-Object { $_.Current.Name }
+    foreach ($role in 'Engine', 'Speech', 'Translation') {
+        if (!($packages -like "* • $role • *")) { throw "Missing download role $role" }
+    }
+    Toggle-Control 'Farsi'
+    $null = Wait-Control 'Farsi speech needs no translation model.'
+    $packages = $window.FindAll([TreeScope]::Descendants, [Condition]::TrueCondition)
+    if ($packages | Where-Object { $_.Current.Name -like '* • Translation • *' }) {
+        throw 'Farsi speech still lists a translator'
+    }
+    Invoke-Control 'فارسی'
+    Toggle-Control 'پنهان کردن جزئیات دانلود'
+    $null = Wait-Control 'نمایش جزئیات دانلود'
+    Invoke-Control 'English'
 }
 
 function Wait-Focus([AutomationElement]$Item) {
@@ -77,6 +107,7 @@ function Wait-Position([double]$Target) {
 }
 
 function Test-Studio([string]$Video, [switch]$Invalid) {
+    $compact = $Video -and !$Invalid
     $start = [Diagnostics.ProcessStartInfo]::new((Resolve-Path -LiteralPath $Executable).Path)
     $start.UseShellExecute = $false
     $start.WindowStyle = 'Hidden'
@@ -91,7 +122,7 @@ function Test-Studio([string]$Video, [switch]$Invalid) {
             Start-Sleep -Milliseconds 100
             $h = [StudioWindow]::Find($app.Id)
         } while ($h -eq [IntPtr]::Zero)
-        [StudioWindow]::ShowOffscreen($h)
+        [StudioWindow]::ShowOffscreen($h, $compact)
         $open = Wait-Control 'Open video'
         $null = $open.GetCurrentPattern([InvokePattern]::Pattern)
         if ($Invalid) {
@@ -126,12 +157,21 @@ function Test-Studio([string]$Video, [switch]$Invalid) {
                 $maximum = $range.Current.Maximum
                 Wait-Position (@{36 = 0; 39 = [Math]::Min(1.0, $maximum); 35 = $maximum}[$key])
             }
+            Toggle-Control 'Style'
+            $null = Wait-Control 'Reset position for all captions'
+            Toggle-Control 'Style'
+            if ($hasSystemTools -and (& ffprobe.exe -v error -select_streams a:0 -show_entries stream=index -of csv=p=0 $Video)) {
+                Test-Setup
+            }
         } else {
             Invoke-Control 'Downloads'
             $null = Wait-Control 'Models'
+            Toggle-Control 'Fonts'
+            $null = Wait-Control 'Installed fonts'
+            $null = Wait-Control 'Available fonts'
+            $null = Wait-Control 'Noto Sans Arabic • Selected • Built in'
             if ($hasSystemTools) {
-                $tools = Wait-Control 'Tools'
-                $tools.GetCurrentPattern([TogglePattern]::Pattern).Toggle()
+                Toggle-Control 'Tools'
                 $label = Wait-Control 'FFmpeg • Installed • System'
                 if ($label.Current.ControlType -ne [ControlType]::Text) { throw 'Expected a read-only tool label' }
                 Invoke-Control 'فارسی'
@@ -160,7 +200,12 @@ try {
         Set-Content -LiteralPath $badClip -Value 'invalid media'
         Test-Studio $badClip -Invalid
     }
-    if ($env:MOTARJEM_SAMPLE) { Test-Studio $env:MOTARJEM_SAMPLE }
+    if ($env:MOTARJEM_SAMPLE) {
+        # Exercise first layout at minimum window size with a saved high zoom.
+        $prefs = Join-Path $profileDir.FullName 'Motarjem\v2\preferences.json'
+        Set-Content -LiteralPath $prefs -Value '{"zoom":150}'
+        Test-Studio $env:MOTARJEM_SAMPLE
+    }
     Write-Output 'Windows UI Automation checks passed.'
 } finally {
     if ($profileDir.Parent.FullName -eq [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetTempPath()) -and

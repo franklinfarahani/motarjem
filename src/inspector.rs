@@ -9,6 +9,7 @@ impl AssetSource for Assets {
             "pause.svg" => "M8 5v14M16 5v14",
             "volume.svg" => "M3 9h4l5-4v14l-5-4H3z M15 9q3 3 0 6 M18 6q6 6 0 12",
             "mute.svg" => "M3 9h4l5-4v14l-5-4H3z M16 10l5 5m0-5-5 5",
+            "pencil.svg" => "M3 21l1-5L16.5 3.5a2.83 2.83 0 0 1 4 4L8 20z M14 6l4 4",
             "fit.svg" => "M7 6V3h10v3M7 18v3h10v-3M3 9h18v6H3z",
             "fill.svg" => "M5 3v14a2 2 0 0 0 2 2h14M3 5h14a2 2 0 0 1 2 2v14",
             "top.svg" => "M3 4h18M8 8v11M16 8v7",
@@ -361,13 +362,13 @@ impl Studio {
             .child(step(plus, more, IconName::Plus, (value + 1).min(hi)))
     }
 
-    pub(super) fn playback(&self, compact: bool, cx: &Context<Self>) -> Div {
+    pub(super) fn playback(&self, narrow: bool, cx: &Context<Self>) -> Div {
         let frac = (self.position as f32 / self.duration.max(1) as f32).clamp(0., 1.);
         let playing = self.playing.is_some();
 
         v_flex()
             .w_full()
-            .gap(px(6.))
+            .gap(px(4.))
             .child(
                 self.access
                     .expose(
@@ -376,7 +377,6 @@ impl Studio {
                         self.tr("Playback position", "موقعیت پخش"),
                         div()
                             .id("seek")
-                            .track_scroll(&self.timeline)
                             .when(!self.busy && self.duration > 0, |v| {
                                 v.track_focus(&self.seek_focus).cursor_pointer()
                             })
@@ -384,10 +384,15 @@ impl Studio {
                             .border_color(transparent_black())
                             .rounded_md()
                             .focus(|v| v.border_color(rgb(colors().focus)))
-                            .py(px(6.))
-                            .px(px(2.))
+                            .h(px(26.))
+                            .px(px(7.))
+                            .flex()
+                            .items_center()
                             .child(
                                 div()
+                                    .id("seek-track")
+                                    .track_scroll(&self.timeline)
+                                    .relative()
                                     .h(px(4.))
                                     .w_full()
                                     .rounded_full()
@@ -398,6 +403,19 @@ impl Studio {
                                             .w(relative(frac))
                                             .rounded_full()
                                             .bg(rgb(colors().primary)),
+                                    )
+                                    .child(
+                                        div()
+                                            .absolute()
+                                            .left(relative(frac))
+                                            .ml(px(-5.))
+                                            .top(px(-5.))
+                                            .w(px(10.))
+                                            .h(px(14.))
+                                            .rounded(px(3.))
+                                            .border_1()
+                                            .border_color(rgb(colors().canvas))
+                                            .bg(rgb(colors().ink)),
                                     ),
                             )
                             .on_click(cx.listener(|s, e: &ClickEvent, _, cx| {
@@ -414,6 +432,7 @@ impl Studio {
                 h_flex()
                     .justify_between()
                     .w_full()
+                    .when(self.prefs.fa, |v| v.flex_row_reverse())
                     .child(
                         self.tool(
                             "play",
@@ -431,7 +450,7 @@ impl Studio {
                     )
                     .child(
                         div()
-                            .text_size(px(if compact {
+                            .text_size(px(if narrow {
                                 (12. * self.scale()).min(17.)
                             } else {
                                 12. * self.scale()
@@ -467,23 +486,28 @@ impl Studio {
                             cx.notify()
                         })),
                     )
-                    .when(compact, |v| {
-                        v.child(
-                            self.pill(
-                                "style",
-                                self.tr("Style", "ظاهر"),
-                                self.show_style,
-                                false,
-                                cx,
-                            )
-                            .small()
-                            .tab_stop(true)
-                            .on_click(cx.listener(|s, _, _, cx| {
-                                s.show_style = !s.show_style;
-                                cx.notify();
-                            })),
+                    .child(
+                        self.pill(
+                            "style",
+                            self.tr("Style", "ظاهر"),
+                            self.show_style,
+                            false,
+                            cx,
                         )
-                    })
+                        .small()
+                        .when(!narrow || self.prefs.zoom < 120, |b| {
+                            b.icon(if self.show_style {
+                                IconName::ChevronUp
+                            } else {
+                                IconName::ChevronDown
+                            })
+                        })
+                        .tab_stop(true)
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            s.show_style = !s.show_style;
+                            cx.notify();
+                        })),
+                    )
                     .when(!self.expanded, |v| {
                         v.child(
                             self.tool(
@@ -501,6 +525,28 @@ impl Studio {
     }
 
     pub(super) fn inspector(&self, side: bool, cx: &Context<Self>) -> Div {
+        let option_icon = |path, active| {
+            div()
+                .relative()
+                .flex()
+                .child(Icon::default().path(path).small())
+                .when(active, |v| {
+                    v.child(
+                        div()
+                            .absolute()
+                            .right(px(-4.))
+                            .bottom(px(-4.))
+                            .flex()
+                            .rounded_full()
+                            .bg(rgb(colors().on_selected))
+                            .child(
+                                Icon::new(IconName::Check)
+                                    .size(px(11.))
+                                    .text_color(rgb(colors().selected)),
+                            ),
+                    )
+                })
+        };
         let mut frames = self.segment();
         for (id, tip, crop) in [
             (
@@ -514,10 +560,11 @@ impl Studio {
                 true,
             ),
         ] {
+            let active = self.style.crop == crop;
             frames = frames.child(
-                self.tool(id, tip, self.style.crop == crop, cx)
-                    .checked(self.style.crop == crop)
-                    .icon(Icon::default().path(id))
+                self.tool(id, tip, active, cx)
+                    .checked(active)
+                    .child(option_icon(id, active))
                     .on_click(cx.listener(move |s, _, _, cx| {
                         s.style.crop = crop;
                         s.preview(cx)
@@ -562,11 +609,12 @@ impl Studio {
             ("middle.svg", self.tr("Middle", "وسط"), 50),
             ("bottom.svg", self.tr("Bottom", "پایین"), 75),
         ] {
+            let active = self.caption_position().1 == y;
             align = align.child(
-                self.tool(id, tip, self.caption_position().1 == y, cx)
-                    .checked(self.caption_position().1 == y)
+                self.tool(id, tip, active, cx)
+                    .checked(active)
                     .disabled(self.busy && self.draft.is_none())
-                    .icon(Icon::default().path(id))
+                    .child(option_icon(id, active))
                     .on_click(cx.listener(move |s, _, _, cx| s.place(s.style.caption_x, y, cx))),
             );
         }
@@ -576,8 +624,8 @@ impl Studio {
                 .when(self.prefs.fa, |v| v.items_end())
                 .child(div().font_weight(FontWeight::MEDIUM).child(self.text(
                     self.tr(en, fa),
-                    11.,
-                    colors().soft,
+                    13.,
+                    colors().ink,
                     150.,
                 )))
                 .child(controls)

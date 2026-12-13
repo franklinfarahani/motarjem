@@ -72,6 +72,7 @@ struct Studio {
     search: Entity<InputState>,
     installed_only: bool,
     show_setup: bool,
+    show_download_details: bool,
     show_style: bool,
     expanded: bool,
     line_width: u32,
@@ -102,6 +103,7 @@ struct Studio {
     duration: u64,
     mute: bool,
     transcript_scroll: ListState,
+    setup_scroll: ScrollHandle,
     packs_scroll: ScrollHandle,
     timeline: ScrollHandle,
     revision: usize,
@@ -192,6 +194,7 @@ impl Studio {
             search,
             installed_only: false,
             show_setup: false,
+            show_download_details: false,
             show_style: false,
             expanded: false,
             line_width: 480,
@@ -224,6 +227,7 @@ impl Studio {
             duration: 0,
             mute: false,
             transcript_scroll: ListState::new(0, ListAlignment::Top, px(160.)),
+            setup_scroll: ScrollHandle::new(),
             packs_scroll: ScrollHandle::new(),
             timeline: ScrollHandle::new(),
             revision: 0,
@@ -268,7 +272,22 @@ impl Studio {
         self.details = None;
         self.output = None;
     }
+    fn caption_warning(&self) -> Option<&'static str> {
+        (self.draft.is_some() && !self.error && self.overlay.as_ref().is_some_and(|o| o.near_edge))
+            .then(|| {
+                self.tr(
+                    "Caption near edge. Shorten or move it.",
+                    "متن نزدیک لبه است. آن را کوتاه یا جابه‌جا کنید.",
+                )
+            })
+    }
     fn status_text(&self) -> &'static str {
+        // Expanded preview hides the editor and its inline warning.
+        if self.expanded
+            && let Some(warning) = self.caption_warning()
+        {
+            return warning;
+        }
         self.tr(self.status.0, self.status.1)
     }
     fn fail(&mut self, e: anyhow::Error) {
@@ -359,6 +378,8 @@ impl Studio {
         self.clear_frame(cx);
         self.expanded = false;
         self.show_style = false;
+        self.show_download_details = false;
+        self.setup_scroll.set_offset(Default::default());
         self.source = Source::Unchecked;
         self.loading = false;
         self.video = Some(path);
@@ -646,8 +667,8 @@ impl Studio {
                         s.position = s.cues[0].start;
                         s.transcript_scroll.scroll_to(ListOffset::default());
                         s.status(Status(
-                            "Play the video or select a caption to review it.",
-                            "ویدیو را پخش کنید یا برای بررسی، زیرنویسی را انتخاب کنید.",
+                            "Click a caption to jump to it. Double-click to edit.",
+                            "برای رفتن به زمان زیرنویس، روی آن کلیک کنید. برای ویرایش، دوبار کلیک کنید.",
                         ));
                         s.preview(cx);
                     }
@@ -769,7 +790,7 @@ fn init_ui(cx: &mut App) {
 fn main() {
     Application::new().with_assets(inspector::Assets).run(|cx| {
         init_ui(cx);
-        let bounds = Bounds::centered(None, size(px(1100.), px(780.)), cx);
+        let bounds = titlebar::initial_bounds(cx);
         cx.open_window(
             WindowOptions {
                 titlebar: Some(TitlebarOptions {
@@ -778,7 +799,7 @@ fn main() {
                 }),
                 show: false,
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(size(px(950.), px(620.))),
+                window_min_size: Some(titlebar::minimum_size()),
                 ..Default::default()
             },
             |window, cx| {
@@ -1043,7 +1064,11 @@ fn render_windows_studio() {
                     assert!(studio.read(cx).lines.len() < 25);
                     studio.update(cx, |s, cx| {
                         s.video = None;
-                        s.edit(180, w, cx);
+                        s.click_cue(180, 1, w, cx);
+                        assert_eq!(s.position, 180_000);
+                        assert!(s.draft.is_none());
+                        s.click_cue(180, 2, w, cx);
+                        assert_eq!(s.draft.as_ref().map(|d| d.0), Some(180));
                     });
                     w.draw(cx).clear();
                     press("pagedown", w, cx);

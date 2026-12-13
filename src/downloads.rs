@@ -2,6 +2,11 @@ use super::*;
 use image::{Frame, GrayImage, Rgba, RgbaImage};
 use std::sync::LazyLock;
 
+const FONT_SOURCE: (&str, &str) = (
+    "Google Fonts • Persian captions",
+    "قلم گوگل برای زیرنویس فارسی",
+);
+
 // The sheet is stored in manifest order, independent of search and recommendation sorting.
 // Decode it only when the Fonts tab first needs a sample.
 fn font_preview(id: &str) -> Arc<RenderImage> {
@@ -257,20 +262,14 @@ impl Studio {
             name => {
                 let fallback = FONTS.iter().any(|f| f.name == name && f.fallback);
                 let desc = if name == NOTO {
-                    self.tr(
-                        "Included • Also used for the interface",
-                        "همراه برنامه • قلم رابط کاربری",
-                    )
+                    self.tr("Interface font", "قلم رابط کاربری")
                 } else if fallback {
                     self.tr(
                         "Words containing چ use Noto Sans Arabic",
                         "واژه‌هایی با حرف چ با قلم نوتو نمایش داده می‌شوند",
                     )
                 } else {
-                    self.tr(
-                        "Google Fonts • Persian captions",
-                        "قلم گوگل برای زیرنویس فارسی",
-                    )
+                    self.tr(FONT_SOURCE.0, FONT_SOURCE.1)
                 };
                 (
                     name,
@@ -285,10 +284,11 @@ impl Studio {
         let mut labels = self.labels.borrow_mut();
         let (image, w, h) = labels
             .entry((id.to_owned(), 0, 0, 0))
-            .or_insert_with(|| (font_preview(id), 160., 48.));
+            .or_insert_with(|| (font_preview(id), 176., 52.8));
         img(image.clone())
-            .w(px(*w))
-            .h(px(*h))
+            .flex_none()
+            .w(px(*w * self.scale()))
+            .h(px(*h * self.scale()))
             .object_fit(ObjectFit::Contain)
             .into_any_element()
     }
@@ -297,6 +297,9 @@ impl Studio {
         let (name, desc, recommended_font) = self.pack_info(id);
         let ready = self.db.ready(id);
         let chosen = ready && self.selected_pack(id);
+        let font_row = self.tab == Tab::Fonts;
+        let palette = colors();
+        let scale = self.scale();
         let system = id == "video" && ready && !self.db.path(id).join(".complete").exists();
         let size = if system {
             self.tr("System", "سیستم").to_string()
@@ -308,8 +311,10 @@ impl Studio {
         let title = h_flex()
             .flex_wrap()
             .gap_1()
+            .when(self.prefs.fa, |v| v.flex_row_reverse())
             .child(
                 div()
+                    .min_w_0()
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(name.to_owned()),
             )
@@ -328,11 +333,18 @@ impl Studio {
                         .border_1()
                         .rounded_md()
                         .px_2()
-                        .border_color(rgb(colors().text(0x554c80)))
-                        .child(self.text(badge, 12., colors().accent, 170.)),
+                        .border_color(rgb(palette.text(0x7666a4)))
+                        .bg(rgb(palette.surface(0x282441)))
+                        .child(self.text(badge, 12., palette.accent, 170.)),
                 )
             });
-        let mut actions = h_flex().gap_2();
+        let mut actions = h_flex()
+            .gap_2()
+            .flex_none()
+            .when(self.prefs.fa, |v| v.flex_row_reverse())
+            .when(font_row, |v| {
+                v.w(px(142. * scale)).flex_wrap().justify_between()
+            });
         if ready {
             if chosen {
                 let state = if TOOLS.contains(&id) {
@@ -348,9 +360,10 @@ impl Studio {
                         &format!("{name} • {state} • {size}"),
                         h_flex()
                             .gap_1()
-                            .text_color(rgb(colors().focus))
+                            .when(self.prefs.fa, |v| v.flex_row_reverse())
+                            .text_color(rgb(palette.focus))
                             .child(Icon::new(IconName::Check).small())
-                            .child(self.text(state, 14., colors().focus, 115.)),
+                            .child(self.text(state, 14., palette.focus, 115.)),
                     ),
                 );
             } else {
@@ -429,15 +442,12 @@ impl Studio {
         }
         h_flex()
             .flex_none()
-            .gap(px(15.))
+            .gap(px(13.))
             .px(px(18.))
-            .py(px(if self.tab == Tab::Models {
-                5.
-            } else {
-                12. * self.scale()
-            }))
+            .py(px(if font_row { 6. * scale } else { 6. }))
             .border_b_1()
-            .border_color(rgb(colors().edge))
+            .border_color(rgb(palette.edge))
+            .when(font_row && chosen, |v| v.bg(rgb(palette.surface(0x222b3e))))
             .when(self.prefs.fa, |v| v.flex_row_reverse())
             .child(
                 v_flex()
@@ -446,11 +456,50 @@ impl Studio {
                     .gap_1()
                     .when(self.prefs.fa, |v| v.items_end())
                     .child(title)
-                    .child(self.text(desc, 14., colors().soft, 440.)),
+                    .when(
+                        !font_row || desc != self.tr(FONT_SOURCE.0, FONT_SOURCE.1),
+                        |v| {
+                            v.child(self.text(
+                                desc,
+                                14.,
+                                palette.soft,
+                                if font_row && self.prefs.fa {
+                                    120. * scale
+                                } else {
+                                    440.
+                                },
+                            ))
+                        },
+                    ),
             )
-            .when(self.tab == Tab::Fonts, |v| v.child(self.font_sample(id)))
-            .child(self.text(&size, 13., colors().soft, 150.))
+            .when(font_row, |v| v.child(self.font_sample(id)))
+            .child(
+                h_flex()
+                    .flex_none()
+                    .when(font_row, |v| v.w(px(58. * scale)))
+                    .when(self.prefs.fa, |v| v.justify_end())
+                    .child(self.text(&size, 13., palette.soft, 150.)),
+            )
             .child(actions)
+    }
+
+    fn download_heading(&self, id: &'static str, heading: &str) -> Div {
+        let palette = colors();
+        h_flex()
+            .flex_none()
+            .bg(rgb(palette.canvas))
+            .border_b_1()
+            .border_color(rgb(palette.edge))
+            .px(px(18.))
+            .py_1()
+            .font_weight(FontWeight::SEMIBOLD)
+            .when(self.prefs.fa, |v| v.justify_end())
+            .child(self.access.expose(
+                id,
+                accesskit::Role::Heading,
+                heading,
+                self.text(heading, 15., palette.ink, 440.),
+            ))
     }
 
     pub(super) fn is_translator(id: &str) -> bool {
@@ -464,9 +513,6 @@ impl Studio {
             Tab::Models => MODELS.to_vec(),
             _ => TOOLS.to_vec(),
         };
-        if self.tab == Tab::Fonts {
-            ids.sort_by_key(|id| !self.pack_info(id).2);
-        }
         let speech_heading = self.tr("Speech recognition", "تشخیص گفتار");
         let translation_heading = self.tr("Translation to Farsi", "ترجمه به فارسی");
         ids.retain(|&id| {
@@ -522,27 +568,48 @@ impl Studio {
                 .pack_row(id, for_setup, cx)
                 .id(SharedString::from(format!("pack-{id}"))),
         };
-        if self.tab == Tab::Models {
+        if self.tab == Tab::Fonts {
+            let (mut installed, mut available): (Vec<_>, Vec<_>) =
+                ids.into_iter().partition(|id| self.db.ready(id));
+            installed.sort_by_key(|id| (!self.selected_pack(id), !self.pack_info(id).2));
+            available.sort_by_key(|id| !self.pack_info(id).2);
+            let mut index = 0;
+            for (rows, id, heading) in [
+                (
+                    installed,
+                    "installed-fonts",
+                    self.tr("Installed fonts", "قلم‌های نصب‌شده"),
+                ),
+                (
+                    available,
+                    "available-fonts",
+                    self.tr("Available fonts", "قلم‌های قابل دانلود"),
+                ),
+            ] {
+                if rows.is_empty() {
+                    continue;
+                }
+                list = list.child(self.download_heading(id, heading));
+                index += 1;
+                for id in rows {
+                    list = list.child(pack(index, id, false));
+                    index += 1;
+                }
+            }
+        } else if self.tab == Tab::Models {
             let mut index = 0;
             let packages = self.prefs.caption_packages(lang);
             let (translation, speech): (Vec<_>, Vec<_>) =
                 ids.into_iter().partition(|id| Self::is_translator(id));
-            for (mut rows, heading) in
-                [(speech, speech_heading), (translation, translation_heading)]
-            {
+            for (mut rows, id, heading) in [
+                (speech, "speech-models", speech_heading),
+                (translation, "translators", translation_heading),
+            ] {
                 if rows.is_empty() {
                     continue;
                 }
                 rows.sort_by_key(|id| !packages.contains(id));
-                list = list.child(
-                    h_flex()
-                        .flex_none()
-                        .bg(rgb(colors().canvas))
-                        .px(px(18.))
-                        .py_1()
-                        .when(self.prefs.fa, |v| v.justify_end())
-                        .child(self.text(heading, 14., colors().ink, 440.)),
-                );
+                list = list.child(self.download_heading(id, heading));
                 index += 1; // Section heading
                 for id in rows {
                     list = list.child(pack(index, id, packages.contains(&id)));
