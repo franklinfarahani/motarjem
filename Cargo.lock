@@ -3722,6 +3722,7 @@ dependencies = [
  "anyhow",
  "async-channel 2.5.0",
  "cosmic-text",
+ "embed-resource",
  "gpui",
  "gpui-component",
  "gpui-component-assets",

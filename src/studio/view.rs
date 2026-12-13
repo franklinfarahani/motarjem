@@ -288,16 +288,6 @@ impl Studio {
     }
 
     fn title_bar(&self, height: f32) -> gpui_component::TitleBar {
-        let mut logo = h_flex().gap(px(3.)).items_center().mr_1();
-        for h in [11., 21., 30., 17., 24., 12.] {
-            logo = logo.child(
-                div()
-                    .w(px(4.))
-                    .h(px(h))
-                    .rounded_full()
-                    .bg(rgb(colors().accent)),
-            );
-        }
         gpui_component::TitleBar::new()
             .h(px(height))
             .bg(rgb(colors().canvas))
@@ -307,7 +297,7 @@ impl Studio {
                     .flex_1()
                     .min_w_0()
                     .gap_3()
-                    .child(logo)
+                    .child(img("motarjem.svg").size(px(30.)).flex_none())
                     .child(div().font_weight(FontWeight::SEMIBOLD).child(self.text(
                         self.tr("Motarjem", "مترجم"),
                         16.,

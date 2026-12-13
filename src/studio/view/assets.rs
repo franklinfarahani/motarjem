@@ -6,6 +6,11 @@ pub(in crate::studio) struct Assets;
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> anyhow::Result<Option<Cow<'static, [u8]>>> {
         let d = match path {
+            "motarjem.svg" => {
+                return Ok(Some(Cow::Borrowed(include_bytes!(
+                    "../../../assets/motarjem.svg"
+                ))));
+            }
             "play.svg" => "M6 4 20 12 6 20Z",
             "pause.svg" => "M8 5v14M16 5v14",
             "volume.svg" => "M3 9h4l5-4v14l-5-4H3z M15 9q3 3 0 6 M18 6q6 6 0 12",
