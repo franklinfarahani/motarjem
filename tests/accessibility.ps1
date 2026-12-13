@@ -11,8 +11,14 @@ Add-Type @'
 using System;
 using System.Runtime.InteropServices;
 public static class StudioWindow {
-    [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int t, bool repaint);
-    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int height, uint flags);
+    public static void ShowOffscreen(IntPtr h) {
+        const uint NoZOrder = 0x0004, NoActivate = 0x0010, Show = 0x0040;
+        if (!SetWindowPos(h, IntPtr.Zero, -30000, 0, 1100, 780, NoZOrder | NoActivate | Show))
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+    }
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int msg, int key, int data);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
@@ -34,6 +40,13 @@ function Wait-Control([string]$Name) {
     $condition = [PropertyCondition]::new([AutomationElement]::NameProperty, $Name)
     do {
         if ($app.HasExited) { throw "Motarjem exited with $($app.ExitCode)" }
+        # GPUI can apply its startup placement after the HWND is created.
+        # A hidden window may still expose its first frame but cannot repaint.
+        if (![StudioWindow]::IsWindowVisible($h)) {
+            [StudioWindow]::ShowOffscreen($h)
+            Start-Sleep -Milliseconds 50
+            continue
+        }
         $window = [AutomationElement]::FromHandle($h)
         $item = $window.FindFirst([TreeScope]::Descendants, $condition)
         if ($item -and $item.Current.IsEnabled) { return $item }
@@ -78,8 +91,7 @@ function Test-Studio([string]$Video, [switch]$Invalid) {
             Start-Sleep -Milliseconds 100
             $h = [StudioWindow]::Find($app.Id)
         } while ($h -eq [IntPtr]::Zero)
-        $null = [StudioWindow]::MoveWindow($h, -30000, 0, 1100, 780, $false)
-        $null = [StudioWindow]::ShowWindow($h, 4)
+        [StudioWindow]::ShowOffscreen($h)
         $open = Wait-Control 'Open video'
         $null = $open.GetCurrentPattern([InvokePattern]::Pattern)
         if ($Invalid) {
