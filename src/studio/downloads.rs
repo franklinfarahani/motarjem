@@ -354,9 +354,9 @@ impl Studio {
                         .border_1()
                         .rounded_md()
                         .px_2()
-                        .border_color(rgb(palette.text(0x7666a4)))
-                        .bg(rgb(palette.surface(0x282441)))
-                        .child(self.text(badge, 12., palette.accent, 170.)),
+                        .border_color(rgb(palette.text(0x37716f)))
+                        .bg(rgb(palette.surface(0x173537)))
+                        .child(self.text(badge, 12., palette.focus, 170.)),
                 )
             });
         let mut actions = h_flex()
@@ -478,7 +478,7 @@ impl Studio {
             .py(px(if font_row { 6. * scale } else { 6. }))
             .border_b_1()
             .border_color(rgb(palette.edge))
-            .when(font_row && chosen, |v| v.bg(rgb(palette.surface(0x222b3e))))
+            .when(font_row && chosen, |v| v.bg(rgb(palette.active_row())))
             .when(self.prefs.fa, |v| v.flex_row_reverse())
             .child(
                 v_flex()

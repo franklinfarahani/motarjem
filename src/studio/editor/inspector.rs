@@ -258,10 +258,11 @@ impl Studio {
         selected: bool,
         cx: &App,
     ) -> accessibility::Control {
+        let palette = colors();
         let color = if selected {
-            colors().selected
+            palette.selected
         } else {
-            colors().panel
+            palette.panel
         };
         self.control(id)
             .small()
@@ -270,19 +271,19 @@ impl Studio {
             .custom(
                 ButtonCustomVariant::new(cx)
                     .color(rgb(color).into())
-                    .border(rgb(color).into())
+                    .border(rgb(if selected { palette.rim() } else { color }).into())
                     .foreground(
                         rgb(if selected {
-                            colors().on_selected
+                            palette.on_selected
                         } else {
-                            colors().ink
+                            palette.ink
                         })
                         .into(),
                     )
-                    .hover(rgb(if colors().contrast { color } else { 0x37435b }).into())
-                    .active(rgb(if colors().contrast { color } else { 0x514780 }).into()),
+                    .hover(rgb(palette.hover(selected)).into())
+                    .active(rgb(palette.pressed(selected)).into()),
             )
-            .rounded(px(4.))
+            .rounded(px(6.))
             .size(px((26. * self.scale()).clamp(24., 34.)))
             .p_0()
             .disabled(self.busy)
@@ -393,20 +394,17 @@ impl Studio {
                                             .h_full()
                                             .w(relative(frac))
                                             .rounded_full()
-                                            .bg(rgb(colors().primary)),
+                                            .bg(colors().progress()),
                                     )
                                     .child(
-                                        div()
+                                        svg()
+                                            .path("diamond.svg")
                                             .absolute()
                                             .left(relative(frac))
-                                            .ml(px(-5.))
+                                            .ml(px(-7.))
                                             .top(px(-5.))
-                                            .w(px(10.))
-                                            .h(px(14.))
-                                            .rounded(px(3.))
-                                            .border_1()
-                                            .border_color(rgb(colors().canvas))
-                                            .bg(rgb(colors().ink)),
+                                            .size(px(14.))
+                                            .text_color(rgb(colors().focus)),
                                     ),
                             )
                             .on_click(cx.listener(|s, e: &ClickEvent, _, cx| {

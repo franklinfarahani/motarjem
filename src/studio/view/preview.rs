@@ -35,7 +35,12 @@ impl Studio {
             .items_center()
             .justify_center();
         if !loaded {
-            screen = screen.child(img(self.poster.clone()).size_full());
+            // GPUI rasterizes embedded SVGs at 2x, giving the poster a 720×1280 texture.
+            screen = screen.child(
+                super::assets::artwork("tehran.svg")
+                    .size_full()
+                    .rounded_xl(),
+            );
         } else if let Some(frame) = self.frame.clone() {
             screen = screen.child(img(frame).size_full());
         } else {

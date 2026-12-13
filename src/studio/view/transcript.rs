@@ -98,8 +98,8 @@ impl Studio {
             .small()
             .custom(
                 ButtonCustomVariant::new(cx)
-                    .hover(rgb(colors().surface(0x484270)).into())
-                    .active(rgb(colors().surface(0x514780)).into()),
+                    .hover(rgb(colors().hover(false)).into())
+                    .active(rgb(colors().pressed(false)).into()),
             )
             .when(!active, |b| {
                 b.opacity(0.)
@@ -129,12 +129,12 @@ impl Studio {
                     .border(px(stroke))
                     .border_color(rgb(outline))
                     .bg(rgb(if active {
-                        colors().surface(0x292942)
+                        colors().active_row()
                     } else {
                         colors().canvas
                     }))
                     .cursor_pointer()
-                    .hover(|v| v.bg(rgb(colors().surface(0x2d344b))))
+                    .hover(|v| v.bg(rgb(colors().hover(false))))
                     .on_click(cx.listener(move |s, event: &ClickEvent, window, cx| {
                         s.click_cue(i, event.click_count(), window, cx);
                     }))
@@ -145,7 +145,7 @@ impl Studio {
                                 div()
                                     .text_size(px(13. * self.scale()))
                                     .text_color(rgb(if active {
-                                        colors().accent
+                                        colors().focus
                                     } else {
                                         colors().soft
                                     }))

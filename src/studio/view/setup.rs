@@ -90,6 +90,7 @@ impl Studio {
                 ),
             )
         };
+        let body = body.px(px(32.));
         body.child(
             v_flex()
                 .gap_3()
@@ -115,6 +116,8 @@ impl Studio {
         .child(
             self.button("go", &action, true, self.busy)
                 .large()
+                .h(px(42. * self.scale()))
+                .when(opening, |b| b.icon(IconName::FolderOpen))
                 .loading(self.busy)
                 .on_click(cx.listener(move |s, _, w, cx| {
                     if opening {
@@ -403,7 +406,7 @@ impl Studio {
             "setup-action",
             v_flex().child(
                 self.button("go", &action, !ready, self.busy)
-                    .when(!ready, |b| b.large())
+                    .when(!ready, |b| b.large().h(px(42. * self.scale())))
                     .loading(self.busy && !ready)
                     .on_click(cx.listener(move |s, _, w, cx| {
                         if needs_tools {

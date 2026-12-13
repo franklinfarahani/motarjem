@@ -33,20 +33,33 @@ pub(in crate::studio) struct Palette {
 }
 
 const DARK: Palette = Palette {
-    canvas: 0x101622,
-    panel: 0x192131,
-    edge: 0x303c52,
-    track: 0x697c9b,
-    ink: 0xf2f5fd,
-    soft: 0xa8b6cd,
-    accent: 0xc2b3ff,
-    focus: 0x84e2ce,
-    primary: 0xc2b3ff,
-    on_primary: 0x101622,
-    selected: 0x383656,
-    on_selected: 0xc2b3ff,
+    canvas: 0x101021,
+    panel: 0x1b1b33,
+    edge: 0x393957,
+    track: 0x77789e,
+    ink: 0xf4f5ff,
+    soft: 0xb8bbd6,
+    accent: 0xc1bfff,
+    focus: 0x5cf0dd,
+    primary: 0x4945c4,
+    on_primary: 0xffffff,
+    selected: 0x35336f,
+    on_selected: 0xf4f5ff,
     contrast: false,
 };
+
+const VIOLET: u32 = 0x5855d7;
+const DEEP_VIOLET: u32 = 0x352d9b;
+const HOVER: u32 = 0x605dd9;
+const PRESSED: u32 = 0x342d8c;
+
+fn gradient(angle: f32, start: u32, end: u32) -> Background {
+    linear_gradient(
+        angle,
+        linear_color_stop(rgb(start), 0.),
+        linear_color_stop(rgb(end), 1.),
+    )
+}
 
 impl Palette {
     fn system(canvas: u32, ink: u32, highlight: u32, text: u32) -> Self {
@@ -75,11 +88,59 @@ impl Palette {
         if self.contrast { self.ink } else { dark }
     }
 
+    pub fn title_bar(self) -> Background {
+        if self.contrast {
+            solid_background(rgb(self.canvas))
+        } else {
+            gradient(95., 0x30296e, self.canvas)
+        }
+    }
+
+    pub fn action(self) -> Background {
+        if self.contrast {
+            solid_background(rgb(self.primary))
+        } else {
+            gradient(155., VIOLET, DEEP_VIOLET)
+        }
+    }
+
+    pub fn rim(self) -> u32 {
+        self.text(0x9697ff)
+    }
+
+    pub fn active_row(self) -> u32 {
+        self.surface(0x2b285e)
+    }
+
+    pub fn progress(self) -> Background {
+        if self.contrast {
+            solid_background(rgb(self.primary))
+        } else {
+            gradient(90., 0xced2ff, self.focus)
+        }
+    }
+
+    pub fn hover(self, selected: bool) -> u32 {
+        match (selected, self.contrast) {
+            (true, true) => self.selected,
+            (true, false) => HOVER,
+            (false, _) => self.surface(0x3a3a60),
+        }
+    }
+
+    pub fn pressed(self, selected: bool) -> u32 {
+        match (selected, self.contrast) {
+            (true, true) => self.selected,
+            (true, false) => PRESSED,
+            (false, _) => self.surface(0x454571),
+        }
+    }
+
     // Contrast themes can map both cue borders to the same system ink.
     pub fn cue_border(self, active: bool) -> (u32, f32) {
         match (active, self.contrast) {
             (true, true) => (self.ink, 3.),
-            (true, false) => (0x9483e2, 1.),
+            (true, false) => (self.focus, 1.),
             (false, _) => (self.edge, 1.),
         }
     }
@@ -117,27 +178,18 @@ impl Palette {
         theme.input = rgb(self.track).into();
         theme.ring = rgb(self.focus).into();
         theme.caret = rgb(self.ink).into();
-        theme.secondary = rgb(self.surface(0x28344a)).into();
+        theme.radius = px(8.);
+        theme.secondary = rgb(self.surface(0x303051)).into();
         theme.secondary_foreground = rgb(self.ink).into();
-        theme.secondary_hover = rgb(self.surface(0x37435b)).into();
-        theme.secondary_active = rgb(self.surface(0x414d67)).into();
+        theme.secondary_hover = rgb(self.hover(false)).into();
+        theme.secondary_active = rgb(self.pressed(false)).into();
         theme.muted_foreground = rgb(self.soft).into();
         theme.scrollbar_thumb = rgb(self.track).into();
         theme.scrollbar_thumb_hover = rgb(self.soft).into();
         theme.primary = rgb(self.primary).into();
         theme.primary_foreground = rgb(self.on_primary).into();
-        theme.primary_hover = rgb(if self.contrast {
-            self.primary
-        } else {
-            0xd2c8ff
-        })
-        .into();
-        theme.primary_active = rgb(if self.contrast {
-            self.primary
-        } else {
-            0xaf99fb
-        })
-        .into();
+        theme.primary_hover = rgb(self.hover(true)).into();
+        theme.primary_active = rgb(self.pressed(true)).into();
         theme.title_bar = theme.background;
         theme.title_bar_border = theme.border;
         theme.popover = rgb(self.panel).into();
@@ -210,6 +262,36 @@ mod tests {
             }
         };
         0.2126 * linear(16) + 0.7152 * linear(8) + 0.0722 * linear(0)
+    }
+
+    #[::core::prelude::v1::test]
+    fn action_and_selection_labels_contrast_with_each_fill() {
+        for background in [
+            VIOLET,
+            DEEP_VIOLET,
+            DARK.primary,
+            DARK.selected,
+            HOVER,
+            PRESSED,
+        ] {
+            for foreground in [DARK.on_primary, DARK.on_selected] {
+                let ratio = (luminance(foreground) + 0.05) / (luminance(background) + 0.05);
+                assert!(
+                    ratio >= 4.5,
+                    "{foreground:06x} on {background:06x}: {ratio}"
+                );
+            }
+        }
+    }
+
+    #[::core::prelude::v1::test]
+    fn contrast_themes_keep_system_fills_and_selection() {
+        let p = Palette::system(0xffffff, 0, 0x000080, 0xffffff);
+        assert_eq!(p.title_bar(), solid_background(rgb(p.canvas)));
+        assert_eq!(p.action(), solid_background(rgb(p.primary)));
+        assert_eq!(p.progress(), solid_background(rgb(p.primary)));
+        assert_eq!(p.hover(true), p.selected);
+        assert_eq!(p.pressed(false), p.canvas);
     }
 
     #[::core::prelude::v1::test]

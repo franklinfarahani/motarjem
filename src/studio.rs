@@ -83,7 +83,6 @@ struct Studio {
     labels: RefCell<LabelCache>,
     lines: HashMap<usize, view::CachedLine>,
     row_focus: Vec<FocusHandle>,
-    poster: Arc<Image>,
     sample: Arc<RenderImage>,
     frame: Option<Arc<RenderImage>>,
     overlay: Option<inspector::Overlay>,
@@ -197,10 +196,6 @@ impl Studio {
             labels: RefCell::default(),
             lines: HashMap::new(),
             row_focus: vec![],
-            poster: Arc::new(Image::from_bytes(
-                ImageFormat::Svg,
-                include_bytes!("../assets/tehran.svg").to_vec(),
-            )),
             sample,
             frame: None,
             overlay: None,

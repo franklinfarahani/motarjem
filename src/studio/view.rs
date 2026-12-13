@@ -126,6 +126,7 @@ impl Studio {
             .flex_none()
             .gap(px(2.))
             .rounded_lg()
+            .bg(rgb(colors().panel))
             .border_1()
             .border_color(rgb(colors().edge))
             .child(
@@ -203,7 +204,7 @@ impl Studio {
         disabled: bool,
     ) -> accessibility::Control {
         let color = if disabled {
-            colors().text(0x909fb8)
+            colors().text(0x999bbd)
         } else {
             ink
         };
@@ -240,7 +241,10 @@ impl Studio {
         )
         .when(primary, |b| {
             b.primary()
-                .focus(|s| s.border_color(rgb(colors().on_primary)))
+                .font_weight(FontWeight::SEMIBOLD)
+                .when(!disabled, |b| {
+                    b.bg(colors().action()).border_color(rgb(colors().rim()))
+                })
         })
     }
 
@@ -254,28 +258,17 @@ impl Studio {
     ) -> accessibility::Control {
         let palette = colors();
         let (ink, background, border) = if on {
-            (
-                palette.on_selected,
-                palette.selected,
-                palette.text(0x9483e2),
-            )
+            (palette.on_selected, palette.selected, palette.rim())
         } else {
             (palette.soft, palette.canvas, palette.track)
-        };
-        let interaction = |color| {
-            if on && palette.contrast {
-                palette.selected
-            } else {
-                palette.surface(color)
-            }
         };
         self.labeled(id, label, ink, disabled).checked(on).custom(
             ButtonCustomVariant::new(cx)
                 .color(rgb(background).into())
                 .foreground(rgb(ink).into())
                 .border(rgb(border).into())
-                .hover(rgb(interaction(0x343953)).into())
-                .active(rgb(interaction(0x484270)).into()),
+                .hover(rgb(palette.hover(on)).into())
+                .active(rgb(palette.pressed(on)).into()),
         )
     }
 
@@ -290,14 +283,14 @@ impl Studio {
     fn title_bar(&self, height: f32) -> gpui_component::TitleBar {
         gpui_component::TitleBar::new()
             .h(px(height))
-            .bg(rgb(colors().canvas))
+            .bg(colors().title_bar())
             .border_color(rgb(colors().edge))
             .child(
                 h_flex()
                     .flex_1()
                     .min_w_0()
                     .gap_3()
-                    .child(img("motarjem.svg").size(px(30.)).flex_none())
+                    .child(assets::artwork("motarjem.svg").size(px(30.)).flex_none())
                     .child(div().font_weight(FontWeight::SEMIBOLD).child(self.text(
                         self.tr("Motarjem", "مترجم"),
                         16.,
@@ -400,11 +393,11 @@ impl Studio {
             .border_color(rgb(colors().edge))
             .when(self.prefs.fa, |v| v.flex_row_reverse())
             .child(
-                div()
-                    .size_2()
-                    .rounded_full()
+                svg()
+                    .path("diamond.svg")
+                    .size(px(12.))
                     .flex_none()
-                    .bg(rgb(if self.error {
+                    .text_color(rgb(if self.error {
                         colors().text(0xff9d94)
                     } else if self.busy {
                         colors().accent
@@ -430,17 +423,9 @@ impl Studio {
                                 .bg(rgb(colors().track))
                                 .when(self.prefs.fa, |v| v.justify_end())
                                 .child(
-                                    div()
-                                        .h_full()
-                                        .rounded_full()
-                                        .bg(rgb(if colors().contrast {
-                                            colors().primary
-                                        } else {
-                                            colors().focus
-                                        }))
-                                        .w(relative(
-                                            done.min(*total) as f32 / (*total).max(1) as f32,
-                                        )),
+                                    div().h_full().rounded_full().bg(colors().progress()).w(
+                                        relative(done.min(*total) as f32 / (*total).max(1) as f32),
+                                    ),
                                 ),
                         ),
                 )

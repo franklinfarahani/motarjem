@@ -1,6 +1,12 @@
-use gpui::{AssetSource, SharedString};
+use gpui::{AssetSource, ImageSource, Img, Resource, SharedString, img};
 
 use std::borrow::Cow;
+
+// A bare filename can parse as a URI. The embedded loader also converts SVG
+// pixels to the BGRA order that GPUI's Windows renderer expects.
+pub(super) fn artwork(path: &'static str) -> Img {
+    img(ImageSource::Resource(Resource::Embedded(path.into())))
+}
 
 pub(in crate::studio) struct Assets;
 impl AssetSource for Assets {
@@ -10,6 +16,16 @@ impl AssetSource for Assets {
                 return Ok(Some(Cow::Borrowed(include_bytes!(
                     "../../../assets/motarjem.svg"
                 ))));
+            }
+            "tehran.svg" => {
+                return Ok(Some(Cow::Borrowed(include_bytes!(
+                    "../../../assets/tehran.svg"
+                ))));
+            }
+            "diamond.svg" => {
+                return Ok(Some(Cow::Borrowed(
+                    br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M8 0 16 8 8 16 0 8Z"/></svg>"#,
+                )));
             }
             "play.svg" => "M6 4 20 12 6 20Z",
             "pause.svg" => "M8 5v14M16 5v14",
