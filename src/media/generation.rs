@@ -1,4 +1,4 @@
-use super::{Cue, persian_digits};
+use super::Cue;
 use crate::library::{Library, NO_CONSOLE, Settings};
 use anyhow::{Context, Result, ensure};
 use std::{
@@ -108,7 +108,7 @@ pub fn generate(db: &Library, source: &Path, language: &str, prefs: &Settings) -
         .map(|c| Cue {
             start: c.start,
             end: c.end,
-            text: persian_digits(&c.text).replace('ي', "ی").replace('ك', "ک"),
+            text: c.text.replace('ي', "ی").replace('ك', "ک"),
         })
         .collect())
 }

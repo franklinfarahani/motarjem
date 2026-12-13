@@ -63,7 +63,7 @@ impl Studio {
         cx.notify();
         let task = cx.background_executor().spawn(async move {
             if srt {
-                media::save_srt(&path, &cues)
+                media::save_srt_with_digits(&path, &cues, style.appearance.persian_digits)
             } else {
                 media::export(&db, &video, &path, &cues, &style)
             }

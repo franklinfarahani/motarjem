@@ -16,7 +16,7 @@ use gpui::*;
 use gpui_component::input::{InputEvent, InputState};
 use motarjem::{
     library::{Library, Progress, Settings},
-    media::Cue,
+    media::{Appearance, Cue},
 };
 use playback::Timeline;
 use std::{cell::RefCell, collections::HashMap, path::PathBuf, sync::Arc};
@@ -73,6 +73,7 @@ struct Studio {
     language: usize,
     crop: bool,
     fill: inspector::FillPicker,
+    appearance: Appearance,
     cues: Vec<Cue>,
     timeline: Timeline,
     draft: Option<Entity<editor::CaptionInput>>,
@@ -170,6 +171,7 @@ impl Studio {
             prefs,
             crop: false,
             fill: inspector::FillPicker::new(window, cx),
+            appearance: Appearance::default(),
             tab: Tab::Studio,
             focus: cx.focus_handle(),
             search,

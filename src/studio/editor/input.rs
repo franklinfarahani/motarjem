@@ -8,7 +8,6 @@ use cosmic_text::{
 };
 use gpui::*;
 use image::{Frame, Rgba, RgbaImage};
-use motarjem::media;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -145,12 +144,8 @@ impl CaptionInput {
         if let Some(r) = range.or(self.marked.take()) {
             self.select(r);
         }
-        self.editor.insert_string(
-            &media::persian_digits(text)
-                .replace("\r\n", "\n")
-                .replace('\r', "\n"),
-            None,
-        );
+        self.editor
+            .insert_string(&text.replace("\r\n", "\n").replace('\r', "\n"), None);
         self.refresh(true, cx);
     }
 

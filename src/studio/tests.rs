@@ -233,10 +233,10 @@ fn render_windows_studio() {
                     let input = studio.read(cx).draft.as_ref().unwrap().clone();
                     input.update(cx, |input, cx| {
                         input.replace_text_in_range(Some(0..9), "من گرسنمه.\n123", w, cx);
-                        assert_eq!(input.value(), "من گرسنمه.\n۱۲۳");
+                        assert_eq!(input.value(), "من گرسنمه.\n123");
                         assert_eq!(
                             input.text_for_range(11..14, &mut None, w, cx).unwrap(),
-                            "۱۲۳"
+                            "123"
                         );
                     });
                     w.draw(cx).clear();
@@ -245,7 +245,7 @@ fn render_windows_studio() {
                     studio.update(cx, |s, cx| s.toggle_theme(cx));
                     w.draw(cx).clear();
                     assert_eq!(studio.read(cx).db.load().light_mode, !before);
-                    assert_eq!(input.read(cx).value(), "من گرسنمه.\n۱۲۳");
+                    assert_eq!(input.read(cx).value(), "من گرسنمه.\n123");
                     assert_eq!(
                         gpui_component::Theme::global(cx).font_size,
                         px(18. * zoom as f32 / 100.)
@@ -259,12 +259,12 @@ fn render_windows_studio() {
                     assert!(!studio.read(cx).has_unsaved_edits(cx));
                     assert_eq!(input.read(cx).value(), "سلام دنیا");
                     press("ctrl-y", w, cx);
-                    assert_eq!(input.read(cx).value(), "من گرسنمه.\n۱۲۳");
+                    assert_eq!(input.read(cx).value(), "من گرسنمه.\n123");
                     press("ctrl-a", w, cx);
                     press("1", w, cx);
                     press("enter", w, cx);
                     press("2", w, cx);
-                    assert_eq!(input.read(cx).value(), "۱\n۲");
+                    assert_eq!(input.read(cx).value(), "1\n2");
                     press("escape", w, cx);
                     assert!(studio.read(cx).draft.is_none());
                     studio.update(cx, |s, cx| {
@@ -277,7 +277,7 @@ fn render_windows_studio() {
                     w.draw(cx).clear();
                     press("ctrl-enter", w, cx);
                     studio.update(cx, |s, cx| {
-                        assert_eq!(s.cues[0].text, "سلام ۱۲۳!");
+                        assert_eq!(s.cues[0].text, "سلام 123!");
                         assert!(s.has_unsaved_edits(cx));
                         s.edited = false;
                         s.cues[0].text = "سلام دنیا".into();

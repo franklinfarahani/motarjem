@@ -94,6 +94,7 @@ impl Studio {
             font: self.prefs.font.clone(),
             crop: self.crop,
             color: self.fill.color(),
+            appearance: self.appearance,
             caption_x,
             caption_y,
         }
@@ -761,10 +762,10 @@ impl Studio {
         assert!(self.error && self.busy && self.draft.is_some());
         assert_eq!(self.cues[0].text, "سلام دنیا");
         assert_eq!(self.caption_position(cx), (60, 50));
-        assert_eq!(input.read(cx).value(), "سلام ۱۲۳ 🌍");
+        assert_eq!(input.read(cx).value(), "سلام 123 🌍");
         self.db = db;
         self.finish_edit(true, cx);
-        assert_eq!(self.cues[0].text, "سلام ۱۲۳ 🌍");
+        assert_eq!(self.cues[0].text, "سلام 123 🌍");
         assert!(self.edited && !self.error);
         let saved = self.db.load();
         assert_eq!((saved.caption_x, saved.caption_y), (60, 50));
