@@ -4,7 +4,9 @@ A Windows 11 x64 editor for Farsi subtitles, written in Rust with GPUI 0.2.2.
 
 ## First use
 
-Launch `Motarjem.exe`. Use **فارسی** in the header for the right-to-left interface, or **English** to switch back. The title bar shows the video filename. Drag it to move the window or double-click to maximize or restore. Use **−** and **+** in the footer to zoom the UI from 80% to 150%. Click the percentage to reset to 100%. The shortcuts are Ctrl+−, Ctrl++ and Ctrl+0. Language, zoom, caption position, font and model choices persist on this PC. The editor follows Windows contrast themes. Your exported video keeps its chosen caption colors.
+Launch `Motarjem.exe`. Use **فارسی** in the header for the right-to-left interface, or **English** to switch back. Select the sun for light mode or the moon for dark mode. Motarjem remembers your choice. A Windows contrast theme takes precedence while active. Your exported video keeps its chosen caption colors.
+
+The title bar shows the video filename. Drag it to move the window or double-click to maximize or restore. Use **−** and **+** in the footer to zoom the UI from 80% to 150%. Click the percentage to reset to 100%. The shortcuts are Ctrl+−, Ctrl++ and Ctrl+0. Language, zoom, caption position, font and model choices persist on this PC.
 
 1. Open or drop a video in the editor. If prompted, choose **Download FFmpeg** to enable preview and video export. Motarjem checks for an audio track before offering the model download. You can preview a video without audio. If a file cannot be read, choose **Details** for the technical error or **Choose another video** to continue.
 2. Select **Farsi** for Persian speech, **English** for English, or **Auto-detect** for other languages. Choosing Farsi skips the translator download. Check the estimated total on **Download & generate**. Choose **Show download details** to see each missing package and its size. You can cancel downloads. Installed files can take more space.

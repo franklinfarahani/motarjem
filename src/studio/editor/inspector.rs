@@ -271,7 +271,7 @@ impl Studio {
             .custom(
                 ButtonCustomVariant::new(cx)
                     .color(rgb(color).into())
-                    .border(rgb(if selected { palette.rim() } else { color }).into())
+                    .border(rgb(if selected { palette.rim } else { color }).into())
                     .foreground(
                         rgb(if selected {
                             palette.on_selected
@@ -579,6 +579,8 @@ impl Studio {
                         div()
                             .size(px(16.))
                             .rounded(px(4.))
+                            .border_1()
+                            .border_color(rgb(colors().track))
                             .bg(rgb(color))
                             .when(self.busy, |v| v.opacity(0.42))
                             .flex()

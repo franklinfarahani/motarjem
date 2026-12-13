@@ -144,7 +144,7 @@ impl Studio {
                     .rounded_lg()
                     .border_1()
                     .border_color(rgb(if warning.is_some() {
-                        colors().text(0xffd28a)
+                        colors().warning
                     } else {
                         colors().accent
                     }))
@@ -169,7 +169,7 @@ impl Studio {
                             message,
                             h_flex()
                                 .when(self.prefs.fa, |v| v.justify_end())
-                                .child(self.text(message, 14., colors().text(0xffd28a), 460.)),
+                                .child(self.text(message, 14., colors().warning, 460.)),
                         )
                         .live(false),
                 )

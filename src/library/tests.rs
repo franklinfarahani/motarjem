@@ -48,6 +48,7 @@ fn choices_and_dependencies() -> Result<()> {
     assert_eq!(db.needed(&p, "fa"), ["python", "persian"]);
     assert_eq!(db.needed(&p, "en"), ["python", "small", "madlad"]);
     p.fa = true;
+    p.light_mode = true;
     p.zoom = 130;
     p.caption_x = 32;
     p.caption_y = 35;
@@ -55,10 +56,12 @@ fn choices_and_dependencies() -> Result<()> {
     p.translation = "argos".into();
     db.save(&p)?;
     assert!(db.load().fa);
+    assert!(db.load().light_mode);
     assert_eq!(db.load().caption_x, 32);
     assert_eq!((db.load().zoom, db.load().caption_y), (130, 35));
     let legacy: Settings = serde_json::from_str(r#"{"fa":true}"#)?;
     assert!(legacy.fa);
+    assert!(!legacy.light_mode);
     assert_eq!(legacy.caption_x, 50);
     assert_eq!((legacy.zoom, legacy.caption_y), (100, 75));
     assert_eq!(db.needed(&db.load(), "en"), ["python", "base", "argos"]);

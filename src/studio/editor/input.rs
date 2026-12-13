@@ -280,16 +280,8 @@ impl CaptionInput {
                 &mut t.cache,
                 ink,
                 caret,
-                color(if palette.contrast {
-                    palette.selected
-                } else {
-                    0x4b4182
-                }),
-                if palette.contrast {
-                    color(palette.on_selected)
-                } else {
-                    ink
-                },
+                color(palette.primary),
+                color(palette.on_primary),
                 |x, y, width, height, c| {
                     let width = if c == caret && width == 1 { 3 } else { width };
                     for yy in y.max(0)..(y + height as i32).min(h as i32) {

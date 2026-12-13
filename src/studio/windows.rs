@@ -7,7 +7,7 @@ pub(super) mod titlebar;
 
 use super::{Studio, view};
 use gpui::*;
-use gpui_component::{Root, Theme, ThemeMode, scroll::ScrollbarShow};
+use gpui_component::Root;
 
 pub(super) fn init_ui(cx: &mut App) {
     cx.text_system()
@@ -16,11 +16,6 @@ pub(super) fn init_ui(cx: &mut App) {
         ))])
         .expect("embedded Inter font");
     gpui_component::init(cx);
-    Theme::change(ThemeMode::Dark, None, cx);
-    let theme = Theme::global_mut(cx);
-    theme.font_family = "Inter".into();
-    theme.scrollbar_show = ScrollbarShow::Always;
-    palette::init(cx);
 }
 
 pub(crate) fn run() {

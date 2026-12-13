@@ -188,6 +188,15 @@ fn render_windows_studio() {
                     });
                     w.draw(cx).clear();
                     assert!(studio.read(cx).has_unsaved_edits(cx));
+                    let before = studio.read(cx).prefs.light_mode;
+                    studio.update(cx, |s, cx| s.toggle_theme(cx));
+                    w.draw(cx).clear();
+                    assert_eq!(studio.read(cx).db.load().light_mode, !before);
+                    assert_eq!(input.read(cx).value(), "من گرسنمه.\n۱۲۳");
+                    assert_eq!(
+                        gpui_component::Theme::global(cx).font_size,
+                        px(18. * zoom as f32 / 100.)
+                    );
                     studio.update(cx, |s, cx| s.toggle_preview(w, cx));
                     w.draw(cx).clear();
                     press("escape", w, cx);

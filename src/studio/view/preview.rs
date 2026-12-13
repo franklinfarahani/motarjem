@@ -30,7 +30,7 @@ impl Studio {
             .h(px(height))
             .overflow_hidden()
             .rounded_xl()
-            .bg(rgb(colors().surface(0x080c15)))
+            .bg(rgb(colors().secondary))
             .flex()
             .items_center()
             .justify_center();

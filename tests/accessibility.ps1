@@ -4,7 +4,7 @@ using namespace System.Windows.Automation
 param([string]$Executable = "$PSScriptRoot\..\target\release\motarjem.exe")
 
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
 
 # Process.MainWindowHandle excludes hidden windows. Match the GPUI window by PID.
 Add-Type @'
@@ -165,7 +165,11 @@ function Test-Studio([string]$Video, [switch]$Invalid) {
             # Focus through UIA, then verify that real Tab presses move the same focus.
             $open.SetFocus()
             Wait-Focus $open
-            foreach ($name in 'فارسی', 'Downloads', 'Playback position') {
+            $order = @('فارسی', 'Downloads', 'Playback position')
+            if (![System.Windows.Forms.SystemInformation]::HighContrast) {
+                $order = @('Light mode') + $order
+            }
+            foreach ($name in $order) {
                 $next = Wait-Control $name
                 # Tab scan code 0x0F, including the previous state and release bits on keyup.
                 $null = [StudioWindow]::PostMessage($h, 256, 9, 0x000F0001)
@@ -189,6 +193,15 @@ function Test-Studio([string]$Video, [switch]$Invalid) {
             }
         } else {
             $null = Wait-Control 'Add Farsi captions'
+            if (![System.Windows.Forms.SystemInformation]::HighContrast) {
+                Toggle-Control 'Light mode'
+                $mode = (Wait-Control 'Light mode').GetCurrentPattern([TogglePattern]::Pattern)
+                $deadline = [DateTime]::UtcNow.AddSeconds(5)
+                while ($mode.Current.ToggleState -ne [ToggleState]::On) {
+                    if ([DateTime]::UtcNow -ge $deadline) { throw 'Light mode did not turn on' }
+                    Start-Sleep -Milliseconds 50
+                }
+            }
             Invoke-Control 'Downloads'
             $filter = Wait-Control 'Installed only'
             $heading = Wait-Control 'Speech to text'

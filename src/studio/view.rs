@@ -203,16 +203,12 @@ impl Studio {
         ink: u32,
         disabled: bool,
     ) -> accessibility::Control {
-        let color = if disabled {
-            colors().text(0x999bbd)
-        } else {
-            ink
-        };
+        let color = if disabled { colors().disabled } else { ink };
         let button = self
             .control(id)
             .named(text)
             .disabled(disabled)
-            .when(disabled, |b| b.text_color(rgb(color)))
+            .text_color(rgb(color))
             .when(self.prefs.zoom >= 120, |b| b.compact());
         if contains_arabic(text) {
             // Leave room for the full download size on Farsi buttons at 150% zoom.
@@ -243,7 +239,7 @@ impl Studio {
             b.primary()
                 .font_weight(FontWeight::SEMIBOLD)
                 .when(!disabled, |b| {
-                    b.bg(colors().action()).border_color(rgb(colors().rim()))
+                    b.bg(colors().action()).border_color(rgb(colors().rim))
                 })
         })
     }
@@ -258,7 +254,7 @@ impl Studio {
     ) -> accessibility::Control {
         let palette = colors();
         let (ink, background, border) = if on {
-            (palette.on_selected, palette.selected, palette.rim())
+            (palette.on_selected, palette.selected, palette.rim)
         } else {
             (palette.soft, palette.canvas, palette.track)
         };
@@ -283,7 +279,7 @@ impl Studio {
     fn title_bar(&self, height: f32) -> gpui_component::TitleBar {
         gpui_component::TitleBar::new()
             .h(px(height))
-            .bg(colors().title_bar())
+            .bg(rgb(colors().canvas))
             .border_color(rgb(colors().edge))
             .child(
                 h_flex()
@@ -335,6 +331,30 @@ impl Studio {
                 )
             })
             .child(div().flex_1())
+            .child(
+                self.control("light-mode")
+                    .ghost()
+                    .tab_stop(true)
+                    .named(self.tr("Light mode", "حالت روشن"))
+                    .checked(self.prefs.light_mode)
+                    .disabled(colors().contrast)
+                    .icon(if self.prefs.light_mode {
+                        IconName::Moon
+                    } else {
+                        IconName::Sun
+                    })
+                    .tooltip(if colors().contrast {
+                        self.tr(
+                            "Windows contrast theme is active",
+                            "پوستهٔ کنتراست ویندوز فعال است",
+                        )
+                    } else if self.prefs.light_mode {
+                        self.tr("Switch to dark mode", "تغییر به حالت تیره")
+                    } else {
+                        self.tr("Switch to light mode", "تغییر به حالت روشن")
+                    })
+                    .on_click(cx.listener(|s, _, _, cx| s.toggle_theme(cx))),
+            )
             .child(
                 self.button("lang", self.tr("فارسی", "English"), false, self.busy)
                     .ghost()
@@ -398,7 +418,7 @@ impl Studio {
                     .size(px(12.))
                     .flex_none()
                     .text_color(rgb(if self.error {
-                        colors().text(0xff9d94)
+                        colors().error
                     } else if self.busy {
                         colors().accent
                     } else {
@@ -440,9 +460,9 @@ impl Studio {
                     self.status_text(),
                     14.,
                     if self.error {
-                        colors().text(0xffb4a8)
+                        colors().error
                     } else if self.expanded && self.caption_warning().is_some() {
-                        colors().text(0xffd28a)
+                        colors().warning
                     } else {
                         colors().soft
                     },

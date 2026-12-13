@@ -13,10 +13,7 @@ mod windows;
 
 use editor::{Change, inspector};
 use gpui::*;
-use gpui_component::{
-    Theme,
-    input::{InputEvent, InputState},
-};
+use gpui_component::input::{InputEvent, InputState};
 use motarjem::{
     library::{Library, Progress, Settings},
     media::Cue,
@@ -117,7 +114,6 @@ fn release_image(image: Arc<RenderImage>, cx: &mut App) {
 
 impl Studio {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        palette::watch(cx);
         cx.observe_window_activation(window, |s, window, cx| {
             if !window.is_window_active() {
                 s.cancel_drag(cx);
@@ -157,7 +153,7 @@ impl Studio {
         });
         let db = Library::local();
         let prefs = db.load();
-        Theme::global_mut(cx).font_size = px(18. * prefs.zoom as f32 / 100.);
+        palette::init(&prefs, cx);
         let mut typesetter = persian::Typesetter::new();
         let sample = typesetter.poster();
         let search = cx.new(|cx| InputState::new(window, cx));

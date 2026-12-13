@@ -354,8 +354,8 @@ impl Studio {
                         .border_1()
                         .rounded_md()
                         .px_2()
-                        .border_color(rgb(palette.text(0x37716f)))
-                        .bg(rgb(palette.surface(0x173537)))
+                        .border_color(rgb(palette.edge))
+                        .bg(rgb(palette.canvas))
                         .child(self.text(badge, 12., palette.focus, 170.)),
                 )
             });

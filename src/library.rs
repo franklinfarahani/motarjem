@@ -78,6 +78,7 @@ pub fn amount(n: u64) -> String {
 #[serde(default)]
 pub struct Settings {
     pub fa: bool,
+    pub light_mode: bool,
     pub zoom: u16,
     pub caption_x: u8,
     pub caption_y: u8,
@@ -94,6 +95,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             fa: false,
+            light_mode: false,
             zoom: 100,
             caption_x: 50,
             caption_y: 75,
