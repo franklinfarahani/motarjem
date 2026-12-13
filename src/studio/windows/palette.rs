@@ -282,7 +282,7 @@ impl Studio {
         for (_, (image, _, _)) in self.labels.borrow_mut().drain() {
             release_image(image, cx);
         }
-        self.refresh_lines(cx);
+        self.clear_line_images(cx);
         if let Some(draft) = &self.draft {
             draft.update(cx, |input, cx| input.recolor(cx));
         }

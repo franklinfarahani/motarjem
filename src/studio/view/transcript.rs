@@ -16,10 +16,14 @@ impl Studio {
             .splice_focusable(index..index + 1, [Some(self.row_focus[index].clone())]);
     }
 
-    pub(in crate::studio) fn refresh_lines(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::studio) fn clear_line_images(&mut self, cx: &mut Context<Self>) {
         for (_, line) in self.lines.drain() {
             release_image(line.image, cx);
         }
+    }
+
+    pub(in crate::studio) fn refresh_lines(&mut self, cx: &mut Context<Self>) {
+        self.clear_line_images(cx);
         self.row_focus
             .resize_with(self.cues.len(), || cx.focus_handle().tab_stop(false));
         let scroll = &self.transcript_scroll;

@@ -254,6 +254,19 @@ fn render_windows_studio() {
                 w.draw(cx).clear();
                 assert!(studio.read(cx).lines.contains_key(&180));
                 assert!(studio.read(cx).lines.len() < 25);
+                let scroll = studio.read(cx).transcript_scroll.clone();
+                scroll.scroll_to(ListOffset {
+                    item_ix: 180,
+                    offset_in_item: px(12.),
+                });
+                w.refresh();
+                w.draw(cx).clear();
+                assert_eq!(scroll.logical_scroll_top().offset_in_item, px(12.));
+                studio.update(cx, |s, cx| s.toggle_theme(cx));
+                w.draw(cx).clear();
+                let top = scroll.logical_scroll_top();
+                assert_eq!(top.item_ix, 180);
+                assert_eq!(top.offset_in_item, px(12.));
                 studio.update(cx, |s, cx| {
                     s.video = None;
                     s.click_cue(180, 1, w, cx);
