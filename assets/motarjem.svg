@@ -1,16 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 256 256">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 256 256">
   <title>Motarjem</title>
   <defs>
-    <linearGradient id="bevel" x2=".2" y2="1">
-      <stop stop-color="#fff"/>
-      <stop offset=".6" stop-color="#bac1ce"/>
-      <stop offset=".88" stop-color="#737c8c"/>
-      <stop offset="1" stop-color="#dedfe6"/>
-    </linearGradient>
-    <linearGradient id="fold" x1="0" y1=".3" x2=".75" y2=".8">
-      <stop stop-color="#6e80a0" stop-opacity="0"/>
-      <stop offset="1" stop-color="#465779" stop-opacity=".34"/>
-    </linearGradient>
     <linearGradient id="rim" x2=".68" y2="1">
       <stop stop-color="#c9d2ff"/>
       <stop offset=".18" stop-color="#808bf9"/>
@@ -23,29 +13,38 @@
       <stop offset=".53" stop-color="#3c38b1"/>
       <stop offset="1" stop-color="#241970"/>
     </radialGradient>
-    <linearGradient id="silver" x2=".14" y2="1">
-      <stop stop-color="white"/>
-      <stop offset=".38" stop-color="#fcfdff"/>
-      <stop offset=".76" stop-color="#dee4ef"/>
-      <stop offset="1" stop-color="#adb4c0"/>
+    <linearGradient id="silver">
+      <stop offset="0" stop-color="#eff2fd"/>
+      <stop offset="0.3" stop-color="#fff"/>
+      <stop offset="0.86" stop-color="#bec9df"/>
+      <stop offset="1" stop-color="#94a1c3"/>
     </linearGradient>
-    <linearGradient id="turquoise" x2=".3" y2="1">
-      <stop stop-color="#aefff2"/>
-      <stop offset=".48" stop-color="#5cf0dd"/>
-      <stop offset="1" stop-color="#13bdbf"/>
+    <linearGradient id="face" x1=".48" y1=".04" x2=".57" y2=".82">
+      <stop stop-color="#485c91"/>
+      <stop offset=".48" stop-color="#92a5cb"/>
+      <stop offset="1" stop-color="#ffffff"/>
+    </linearGradient>
+    <linearGradient id="turquoise" x2=".16" y2="1">
+      <stop stop-color="#73f4e1"/>
+      <stop offset="1" stop-color="#3aded1"/>
     </linearGradient>
   </defs>
   <path fill="url(#rim)" d="M128 1C181 1 207 1 226 16Q255 37 255 85V171Q255 219 226 240C207 255 181 255 128 255S49 255 30 240Q1 219 1 171V85Q1 37 30 16C49 1 75 1 128 1Z"/>
   <path fill="url(#lapis)" d="M128 4C181 4 206 4 224 18.5Q252 39 252 85V171Q252 217 224 237.5C206 252 181 252 128 252S50 252 32 237.5Q4 217 4 171V85Q4 39 32 18.5C50 4 75 4 128 4Z"/>
-  <g stroke-linejoin="round">
-    <path fill="url(#silver)" stroke="url(#bevel)" stroke-width="2"
-          d="M39 195V136
-             C39 98 55 80 86 55C101 73 118 85 128 105
-             C138 85 155 73 170 55C201 80 217 98 217 136V195L186 181V136
-             Q186 114 170 98Q144 124 144 142L128 151L112 142
-             Q112 124 86 98Q70 114 70 136V181Z"/>
-    <path fill="url(#fold)" d="M86 55C101 73 118 85 128 105Q115 122 112 142Q112 124 86 98Z"/>
-    <path fill="url(#turquoise)" stroke="#80f6e8" d="M128 164 148 184 128 204 108 184Z"/>
-    <path fill="#d8fff7" opacity=".35" d="M108 184 128 164 148 184Z"/>
+  <g transform="scale(2.13333333)">
+    <g transform="translate(60 53) scale(.82) rotate(42)">
+      <defs>
+        <path id="reed" d="M-11 -45A11 5 0 0 1 11 -45V8Q11 20 5 29Q0 36 0 46L-11 51Z"/>
+        <clipPath id="shaft"><use xlink:href="#reed"/></clipPath>
+      </defs>
+      <use xlink:href="#reed" fill="url(#silver)"/>
+      <g clip-path="url(#shaft)">
+        <path fill="url(#face)" d="M-11 50C-11 21-7 1 1 1C9 1 10 15 5 30L0 48-11 52Z"/>
+      </g>
+    </g>
+    <g fill="url(#turquoise)">
+      <path d="M67 72H98V80H52Q50 80 51.85 79.49Q59.7 77.32 66.4 72.2Q66.65 72 67 72Z"/>
+      <rect x="22" y="90" width="76" height="8"/>
+    </g>
   </g>
 </svg>
