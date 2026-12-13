@@ -394,6 +394,7 @@ fn render_windows_studio() {
             .unwrap();
         cx.spawn(async move |cx| {
             use dialogs::picker_test::{CANCELLED, SAMPLE};
+            let _prefs = prefs;
             let sample =
                 std::env::var_os("MOTARJEM_SAMPLE").map(|p| std::path::absolute(p).unwrap());
             for _ in 0..200 {
@@ -464,6 +465,56 @@ fn render_windows_studio() {
                     })
                     .unwrap();
                 if done {
+                    if sample.is_some() {
+                        // Exercise the native automation bridge without installing speech models.
+                        studio
+                            .update(cx, |s, cx| {
+                                s.prefs.fa = false;
+                                s.appearance = Default::default();
+                                let duration = s.timeline.duration();
+                                s.cues = vec![
+                                    Cue {
+                                        start: 0,
+                                        end: duration / 3,
+                                        text: "سلام 123".into(),
+                                    },
+                                    Cue {
+                                        start: duration / 3,
+                                        end: duration * 2 / 3,
+                                        text: "  ".into(),
+                                    },
+                                ];
+                                s.refresh_lines(cx);
+                                s.move_playhead(0);
+                                s.preview(cx);
+                            })
+                            .unwrap();
+                        let output = cx
+                            .background_executor()
+                            .spawn(async {
+                                std::process::Command::new("pwsh")
+                                    .args([
+                                        "-NoProfile",
+                                        "-File",
+                                        "tests/accessibility.ps1",
+                                        "-CaptionProcessId",
+                                    ])
+                                    .arg(std::process::id().to_string())
+                                    .output()
+                            })
+                            .await;
+                        match output {
+                            Ok(run) if run.status.success() => {}
+                            Ok(run) => {
+                                eprintln!("{}", String::from_utf8_lossy(&run.stderr));
+                                break;
+                            }
+                            Err(err) => {
+                                eprintln!("Could not launch PowerShell for sidebar checks: {err}");
+                                break;
+                            }
+                        }
+                    }
                     result.store(true, Ordering::SeqCst);
                     break;
                 }
@@ -474,6 +525,6 @@ fn render_windows_studio() {
     });
     assert!(
         passed.load(Ordering::SeqCst),
-        "Close confirmation or video picker did not complete cleanly"
+        "Video picker, close confirmation or caption automation failed"
     );
 }

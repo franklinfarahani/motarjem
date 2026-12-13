@@ -1,7 +1,7 @@
 #requires -Version 7.3
 # Run with pwsh after cargo build --release. Set MOTARJEM_SAMPLE to also check seeking.
 using namespace System.Windows.Automation
-param([string]$Executable = "$PSScriptRoot\..\target\release\motarjem.exe")
+param([string]$Executable = "$PSScriptRoot\..\target\release\motarjem.exe", [int]$CaptionProcessId)
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
@@ -20,6 +20,19 @@ public static class StudioWindow {
             throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
     }
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int msg, int key, int data);
+    [StructLayout(LayoutKind.Sequential)]
+    struct Point { public int X, Y; }
+    [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr h, ref Point point);
+    public static int PressAndMove(IntPtr h, int from, int to, int y) {
+        var point = new Point { X = from, Y = y };
+        if (!ScreenToClient(h, ref point)) throw new InvalidOperationException("No client coordinates");
+        int start = point.X | (point.Y << 16);
+        int end = (point.X + to - from) | (point.Y << 16);
+        PostMessage(h, 0x200, 0, start); // Send pointer events only to the test window.
+        PostMessage(h, 0x201, 1, start);
+        PostMessage(h, 0x200, 1, end);
+        return end;
+    }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
     [DllImport("user32.dll")]
@@ -121,10 +134,10 @@ function Wait-Focus([AutomationElement]$Item) {
     }
 }
 
-function Wait-Position([double]$Target) {
+function Wait-RangeValue([double]$Target) {
     $deadline = [DateTime]::UtcNow.AddSeconds(5)
     while ([Math]::Abs($range.Current.Value - $Target) -gt 0.01) {
-        if ([DateTime]::UtcNow -ge $deadline) { throw "Seeking to $Target failed" }
+        if ([DateTime]::UtcNow -ge $deadline) { throw "Expected slider value $Target, got $($range.Current.Value)" }
         Start-Sleep -Milliseconds 100
     }
 }
@@ -135,6 +148,96 @@ function Wait-HexColor([ValuePattern]$Field, [string]$Expected) {
         if ([DateTime]::UtcNow -ge $deadline) { throw "Expected $Expected, got $($Field.Current.Value)" }
         Start-Sleep -Milliseconds 50
     }
+}
+
+# The native rendering test provides a sample with a caption, a blank cue and a gap.
+if ($CaptionProcessId) {
+    $app = [Diagnostics.Process]::GetProcessById($CaptionProcessId)
+    $h = [StudioWindow]::Find($app.Id)
+    $compact = $true
+    [StudioWindow]::ShowOffscreen($h, $compact)
+    $seek = (Wait-Control 'Playback position').GetCurrentPattern([RangeValuePattern]::Pattern)
+    $null = Wait-Control 'Bold'
+    foreach ($adjustment in @(@('Stroke width', 0, 6), @('Drop shadow', 8, 3))) {
+        $range = (Wait-Control $adjustment[0]).GetCurrentPattern([RangeValuePattern]::Pattern)
+        foreach ($value in $adjustment[1..2]) {
+            $range.SetValue($value)
+            Wait-RangeValue $value
+        }
+    }
+    $range = $seek
+    foreach ($target in ($seek.Current.Maximum / 2), $seek.Current.Maximum) {
+        $seek.SetValue($target)
+        Wait-RangeValue $target
+        $window = [AutomationElement]::FromHandle($h)
+        foreach ($name in 'Bold', 'Caption color', 'Drop shadow', 'Top', 'Reset position for all captions') {
+            $condition = [PropertyCondition]::new([AutomationElement]::NameProperty, $name)
+            $control = $window.FindFirst([TreeScope]::Descendants, $condition)
+            if (!$control -or $control.Current.IsEnabled) { throw "Expected disabled '$name' at $target" }
+        }
+    }
+    $seek.SetValue(0)
+    $null = Wait-Control 'Reset position for all captions'
+    Toggle-Control 'Caption color'
+    $hex = (Wait-Control 'Hex color').GetCurrentPattern([ValuePattern]::Pattern)
+    $hex.SetValue('#25BD97')
+    Wait-HexColor $hex '#25BD97'
+    Toggle-Control 'Gold'
+    Wait-HexColor $hex '#FFDE45'
+    Toggle-Control 'Mint'
+    Wait-HexColor $hex '#60DFCD'
+    Toggle-Control 'Caption color'
+    Toggle-Control 'Cinema Box'
+    Wait-HexColor $hex '#FFFFFF'
+    $range = (Wait-Control 'Box opacity').GetCurrentPattern([RangeValuePattern]::Pattern)
+    if ($range.Current.Value -ne 82) { throw 'Cinema Box did not apply its opacity' }
+    $range.SetValue(55)
+    Wait-RangeValue 55
+    $effect = (Wait-Control 'Effect hex color').GetCurrentPattern([ValuePattern]::Pattern)
+    $effect.SetValue('#125469')
+    Wait-HexColor $effect '#125469'
+    Toggle-Control 'Gold Pop'
+    Wait-HexColor $hex '#FFDE45'
+    Wait-HexColor $effect '#0B0A10'
+    $range = (Wait-Control 'Stroke width').GetCurrentPattern([RangeValuePattern]::Pattern)
+    Wait-RangeValue 8
+    Toggle-Control 'Minimal'
+    $range = (Wait-Control 'Drop shadow').GetCurrentPattern([RangeValuePattern]::Pattern)
+    Wait-RangeValue 5
+    Toggle-Control 'Outline'
+    $range = (Wait-Control 'Stroke width').GetCurrentPattern([RangeValuePattern]::Pattern)
+    Wait-RangeValue 8
+    $range = (Wait-Control 'Drop shadow').GetCurrentPattern([RangeValuePattern]::Pattern)
+    Toggle-Control 'Classic'
+    Wait-RangeValue 3
+    Invoke-Control 'Larger text'
+    $null = Wait-Control '129'
+    Toggle-Control 'Bold'
+    Toggle-Control 'Italic'
+    Toggle-Control 'Persian numerals (۱۲۳)'
+    Toggle-Control 'Align left'
+    $width = Wait-Control 'Max line width'
+    $range = $width.GetCurrentPattern([RangeValuePattern]::Pattern)
+    $width.SetFocus()
+    Wait-Focus $width
+    foreach ($key in 36, 39, 35) {
+        $null = [StudioWindow]::PostMessage($h, 256, $key, 1)
+        $null = [StudioWindow]::PostMessage($h, 257, $key, -1073741823)
+        Wait-RangeValue (@{36 = 45; 39 = 46; 35 = 92}[$key])
+    }
+    $range.SetValue(48)
+    Wait-RangeValue 48
+    Invoke-Control 'Reset position for all captions'
+    Wait-RangeValue 80
+    Invoke-Control 'فارسی'
+    $null = Wait-Control 'پیش‌تنظیم‌ها'
+    Toggle-Control 'کادر تیره'
+    $null = Wait-Control 'شفافیت کادر'
+    Toggle-Control 'اعداد فارسی (۱۲۳)'
+    Toggle-Control 'راست‌چین'
+    Invoke-Control 'English'
+    $null = Wait-Control 'Align right'
+    return
 }
 
 function Test-Studio([string]$Video, [switch]$Invalid) {
@@ -185,22 +288,32 @@ function Test-Studio([string]$Video, [switch]$Invalid) {
                 Wait-Focus $next
             }
             $range.SetValue($target)
-            Wait-Position $target
+            Wait-RangeValue $target
+            $bounds = $slider.Current.BoundingRectangle
+            $middle = $bounds.Left + $bounds.Width / 2
+            $y = $bounds.Top + $bounds.Height / 2
+            # The thumb and reported time should follow the pointer before release.
+            $end = [StudioWindow]::PressAndMove($h, $middle, $bounds.Right - 1, $y)
+            Wait-RangeValue $range.Current.Maximum
+            $null = [StudioWindow]::PostMessage($h, 0x202, 0, $end)
+            $start = [StudioWindow]::PressAndMove($h, $bounds.Left + 1, $bounds.Left + 1, $y)
+            $null = [StudioWindow]::PostMessage($h, 0x202, 0, $start)
+            Wait-RangeValue 0
+            Wait-Focus $slider
             # Send Home, Right and End to this window only.
             foreach ($key in 36, 39, 35) {
                 $null = [StudioWindow]::PostMessage($h, 256, $key, 1)
                 $null = [StudioWindow]::PostMessage($h, 257, $key, -1073741823)
                 $maximum = $range.Current.Maximum
-                Wait-Position (@{36 = 0; 39 = [Math]::Min(1.0, $maximum); 35 = $maximum}[$key])
+                Wait-RangeValue (@{36 = 0; 39 = [Math]::Min(1.0, $maximum); 35 = $maximum}[$key])
             }
-            $null = Wait-Control 'Reset position for all captions'
-            Toggle-Control 'Caption color'
-            $hex = (Wait-Control 'Hex color').GetCurrentPattern([ValuePattern]::Pattern)
-            $hex.SetValue('#25BD97')
-            Wait-HexColor $hex '#25BD97'
-            Toggle-Control 'Gold'
-            Wait-HexColor $hex '#FFDE45'
-            Toggle-Control 'Caption color'
+            $window = [AutomationElement]::FromHandle($h)
+            foreach ($name in 'Presets', 'Caption color', 'Drop shadow', 'Reset position for all captions') {
+                $condition = [PropertyCondition]::new([AutomationElement]::NameProperty, $name)
+                if ($window.FindFirst([TreeScope]::Descendants, $condition)) {
+                    throw "Unexpected sidebar control '$name' before captions are loaded"
+                }
+            }
             if ($hasSystemTools -and (& ffprobe.exe -v error -select_streams a:0 -show_entries stream=index -of csv=p=0 $Video)) {
                 Test-Setup
             }
