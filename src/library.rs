@@ -94,6 +94,21 @@ impl Default for Settings {
     }
 }
 
+impl Settings {
+    pub fn caption_packages(&self, lang: &str) -> Vec<&str> {
+        let speech = if lang == "fa" && self.specialist {
+            "persian"
+        } else {
+            &self.speech
+        };
+        let mut packages = vec!["python", speech];
+        if lang != "fa" {
+            packages.push(&self.translation);
+        }
+        packages
+    }
+}
+
 #[derive(Clone)]
 pub struct Library(pub PathBuf);
 impl Library {
@@ -179,16 +194,8 @@ impl Library {
             }
     }
     pub fn needed(&self, prefs: &Settings, lang: &str) -> Vec<String> {
-        let mut required = vec!["python"];
-        if lang == "fa" && prefs.specialist {
-            required.push("persian")
-        } else {
-            required.push(&prefs.speech)
-        }
-        if lang != "fa" {
-            required.push(&prefs.translation)
-        }
-        required
+        prefs
+            .caption_packages(lang)
             .into_iter()
             .filter(|id| !self.ready(id))
             .map(str::to_owned)
@@ -388,6 +395,30 @@ fn unpack(id: &str, archive: &Path, output: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn caption_setup_only_downloads_missing_packages() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let db = Library(temp.path().to_owned());
+        let mut prefs = Settings::default();
+        assert_eq!(
+            prefs.caption_packages("auto"),
+            ["python", "small", "madlad"]
+        );
+        assert_eq!(prefs.caption_packages("fa"), ["python", "persian"]);
+        let runtime = db.path("python");
+        fs::create_dir(&runtime)?;
+        fs::write(runtime.join(".complete"), b"v2")?;
+        fs::write(runtime.join("python.exe"), b"")?;
+        assert_eq!(db.needed(&prefs, "fa"), ["persian"]);
+        prefs.specialist = false;
+        prefs.speech = "base".into();
+        prefs.translation = "argos".into();
+        assert_eq!(db.needed(&prefs, "fa"), ["base"]);
+        assert_eq!(db.needed(&prefs, "auto"), ["base", "argos"]);
+        assert_eq!(db.needed(&prefs, "en"), ["base", "argos"]);
+        Ok(())
+    }
+
     #[test]
     fn choices_and_dependencies() -> Result<()> {
         let temp = tempfile::tempdir()?;
