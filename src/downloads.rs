@@ -14,9 +14,10 @@ fn font_preview(id: &str) -> Arc<RenderImage> {
         .iter()
         .position(|f| f.name == id)
         .expect("catalog font") as u32;
+    let ink = colors().ink;
     let pixels = RgbaImage::from_fn(320, 96, |x, y| {
         let alpha = SHEET.get_pixel(i % 7 * 320 + x, i / 7 * 96 + y)[0];
-        Rgba([INK as u8, (INK >> 8) as u8, (INK >> 16) as u8, alpha])
+        Rgba([ink as u8, (ink >> 8) as u8, (ink >> 16) as u8, alpha])
     });
     Arc::new(RenderImage::new([Frame::new(pixels)]))
 }
@@ -88,7 +89,7 @@ impl Studio {
         self.stop();
         let total = ids.iter().map(|id| size_of(id)).sum();
         let signal = self.start_progress(total, cx);
-        self.status(self.tr("Preparing local files…", "آماده‌سازی فایل‌ها…"));
+        self.status(Status("Preparing local files…", "آماده‌سازی فایل‌ها…"));
         let db = self.db.clone();
         let packages = ids.clone();
         let task = cx.background_executor().spawn(async move {
@@ -104,7 +105,7 @@ impl Studio {
                 s.progress = None;
                 match result {
                     Ok(()) => {
-                        s.status(s.tr("Download complete", "دانلود کامل شد"));
+                        s.status(Status("Download complete", "دانلود کامل شد"));
                         if generate {
                             s.generate(cx);
                         } else if ids[0] == "video" {
@@ -115,7 +116,7 @@ impl Studio {
                         }
                     }
                     Err(e) if e.to_string() == "Cancelled" => {
-                        s.status(s.tr("Download cancelled", "دانلود لغو شد"))
+                        s.status(Status("Download cancelled", "دانلود لغو شد"))
                     }
                     Err(e) => s.fail(e),
                 }
@@ -185,7 +186,7 @@ impl Studio {
                     }
                     self.persist();
                 }
-                self.status(self.tr("Download removed", "فایل‌های دانلودشده حذف شدند"));
+                self.status(Status("Download removed", "فایل‌های دانلودشده حذف شدند"));
             }
         }
         cx.notify()
@@ -197,52 +198,44 @@ impl Studio {
             self.ready();
         }
         self.tab = tab;
+        self.packs_scroll.scroll_to_top_of_item(0);
         self.installed_only = false;
         self.search
             .update(cx, |state, cx| state.set_value("", window, cx));
         cx.notify();
     }
 
-    fn pack_info(&self, id: &'static str) -> (&'static str, &'static str, bool) {
+    pub(super) fn pack_info<'a>(&self, id: &'a str) -> (&'a str, &'static str, bool) {
         match id {
             "small" => (
                 "Whisper Small",
                 self.tr(
-                    "Speech • Multilingual, balanced CPU usage",
-                    "تشخیص گفتار چندزبانه با مصرف متعادل پردازنده",
+                    "Multilingual, balanced CPU use",
+                    "چندزبانه با مصرف متعادل پردازنده",
                 ),
-                true,
+                false,
             ),
             "base" => (
                 "Whisper Base",
-                self.tr(
-                    "Speech • Faster on low-memory PCs",
-                    "تشخیص گفتار سریع‌تر برای رایانه‌های ضعیف‌تر",
-                ),
+                self.tr("Faster on low-memory PCs", "سریع‌تر برای رایانه‌های کم‌حافظه"),
                 false,
             ),
             "persian" => (
                 "Whisper Turbo Persian",
-                self.tr(
-                    "Farsi speech • Specialized transcription",
-                    "تشخیص گفتار تخصصی فارسی",
-                ),
-                true,
+                self.tr("Specialized for Farsi speech", "ویژهٔ گفتار فارسی"),
+                false,
             ),
             "madlad" => (
                 "MADLAD-400 3B",
                 self.tr(
-                    "Translation • Direct to Farsi, higher memory use",
-                    "ترجمهٔ مستقیم به فارسی با مصرف حافظهٔ بیشتر",
+                    "Direct to Farsi, higher memory use",
+                    "مستقیم به فارسی با مصرف حافظهٔ بیشتر",
                 ),
-                true,
+                false,
             ),
             "argos" => (
                 "Argos EN → FA",
-                self.tr(
-                    "Translation • Lightweight, via English",
-                    "ترجمهٔ کم‌حجم با واسطهٔ انگلیسی",
-                ),
+                self.tr("Smaller download, via English", "کم‌حجم با واسطهٔ انگلیسی"),
                 false,
             ),
             "python" => (
@@ -300,8 +293,8 @@ impl Studio {
             .into_any_element()
     }
 
-    fn pack_row(&self, id: &'static str, cx: &Context<Self>) -> Div {
-        let (name, desc, recommended) = self.pack_info(id);
+    fn pack_row(&self, id: &'static str, for_setup: bool, cx: &Context<Self>) -> Div {
+        let (name, desc, recommended_font) = self.pack_info(id);
         let ready = self.db.ready(id);
         let chosen = ready && self.selected_pack(id);
         let system = id == "video" && ready && !self.db.path(id).join(".complete").exists();
@@ -318,16 +311,25 @@ impl Studio {
             .child(
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(self.number(name)),
+                    .child(name.to_owned()),
             )
-            .when(recommended, |v| {
+            .when(recommended_font || for_setup, |v| {
+                let badge = if for_setup {
+                    match LANGUAGES[self.language].0 {
+                        "fa" => self.tr("For Farsi", "برای فارسی"),
+                        "en" => self.tr("For English", "برای انگلیسی"),
+                        _ => self.tr("For auto-detect", "برای تشخیص خودکار"),
+                    }
+                } else {
+                    self.tr("Recommended", "پیشنهادی")
+                };
                 v.child(
                     div()
                         .border_1()
                         .rounded_md()
                         .px_2()
-                        .border_color(rgb(0x554c80))
-                        .child(self.text(self.tr("Recommended", "پیشنهادی"), 12., LILAC, 135.)),
+                        .border_color(rgb(colors().text(0x554c80)))
+                        .child(self.text(badge, 12., colors().accent, 170.)),
                 )
             });
         let mut actions = h_flex().gap_2();
@@ -336,7 +338,7 @@ impl Studio {
                 actions = actions.child(
                     h_flex()
                         .gap_1()
-                        .text_color(rgb(MINT))
+                        .text_color(rgb(colors().focus))
                         .child(Icon::new(IconName::Check).small())
                         .child(self.text(
                             if TOOLS.contains(&id) {
@@ -345,7 +347,7 @@ impl Studio {
                                 self.tr("Selected", "انتخاب شده")
                             },
                             14.,
-                            MINT,
+                            colors().focus,
                             115.,
                         )),
                 );
@@ -355,8 +357,9 @@ impl Studio {
                         SharedString::from(format!("select-{id}")),
                         self.tr("Select", "انتخاب"),
                         false,
+                        self.busy,
                     )
-                    .disabled(self.busy)
+                    .describe(name)
                     .on_click(cx.listener(move |s, _, _, cx| s.choose(id, cx))),
                 );
             }
@@ -366,10 +369,11 @@ impl Studio {
                         SharedString::from(format!("remove-{id}")),
                         self.tr("Remove", "حذف"),
                         false,
+                        self.busy,
                     )
                     .ghost()
                     .small()
-                    .disabled(self.busy)
+                    .describe(name)
                     .on_click(cx.listener(move |s, _, _, cx| s.remove_pack(id, cx))),
                 );
             }
@@ -380,10 +384,11 @@ impl Studio {
                         SharedString::from(format!("local-{id}")),
                         self.tr("Use existing", "فایل محلی"),
                         false,
+                        self.busy,
                     )
                     .ghost()
                     .small()
-                    .disabled(self.busy)
+                    .describe(name)
                     .on_click(cx.listener(move |s, _, w, cx| {
                         let pick = FileDialog::new()
                             .set_parent(&dialogs::Parent(w))
@@ -411,9 +416,10 @@ impl Studio {
                     SharedString::from(format!("get-{id}")),
                     self.tr("Download", "دانلود"),
                     false,
+                    self.busy,
                 )
+                .describe(&format!("{name} • {size} • {desc}"))
                 .icon(IconName::ArrowDown)
-                .disabled(self.busy)
                 .on_click(
                     cx.listener(move |s, _, _, cx| s.install(vec![id.into()], None, false, cx)),
                 ),
@@ -423,9 +429,13 @@ impl Studio {
             .flex_none()
             .gap(px(15.))
             .px(px(18.))
-            .py_3()
+            .py(px(if self.tab == Tab::Models {
+                5.
+            } else {
+                12. * self.scale()
+            }))
             .border_b_1()
-            .border_color(rgb(EDGE))
+            .border_color(rgb(colors().edge))
             .when(self.prefs.fa, |v| v.flex_row_reverse())
             .child(
                 v_flex()
@@ -434,11 +444,15 @@ impl Studio {
                     .gap_1()
                     .when(self.prefs.fa, |v| v.items_end())
                     .child(title)
-                    .child(self.text(desc, 14., SOFT, 440.)),
+                    .child(self.text(desc, 14., colors().soft, 440.)),
             )
             .when(self.tab == Tab::Fonts, |v| v.child(self.font_sample(id)))
-            .child(self.text(&size, 13., SOFT, 100.))
+            .child(self.text(&size, 13., colors().soft, 150.))
             .child(actions)
+    }
+
+    pub(super) fn is_translator(id: &str) -> bool {
+        matches!(id, "madlad" | "argos")
     }
 
     pub fn downloads(&self, compact: bool, cx: &Context<Self>) -> Div {
@@ -451,36 +465,108 @@ impl Studio {
         if self.tab == Tab::Fonts {
             ids.sort_by_key(|id| !self.pack_info(id).2);
         }
+        let speech_heading = self.tr("Speech recognition", "تشخیص گفتار");
+        let translation_heading = self.tr("Translation to Farsi", "ترجمه به فارسی");
         ids.retain(|&id| {
+            let (name, description, _) = self.pack_info(id);
+            let heading = if Self::is_translator(id) {
+                translation_heading
+            } else {
+                speech_heading
+            };
             (!self.installed_only || self.db.ready(id))
-                && (self.pack_info(id).0.to_lowercase().contains(&query)
-                    || self.pack_info(id).1.to_lowercase().contains(&query))
+                && (name.to_lowercase().contains(&query)
+                    || description.to_lowercase().contains(&query)
+                    || (self.tab == Tab::Models && heading.to_lowercase().contains(&query)))
         });
         let mut list = v_flex()
             .id("packs")
+            .track_scroll(&self.packs_scroll)
             .min_h_0()
             .flex_1()
             .overflow_y_scroll()
             .rounded_lg()
             .border_1()
-            .border_color(rgb(EDGE))
-            .bg(rgb(PANEL));
+            .border_color(rgb(colors().edge))
+            .bg(rgb(colors().panel));
         if ids.is_empty() {
-            list = list.child(div().p_5().child(self.text(
-                self.tr("No matches", "نتیجه‌ای پیدا نشد"),
-                15.,
-                SOFT,
-                400.,
-            )))
+            list = list.child(
+                h_flex()
+                    .p_5()
+                    .when(self.prefs.fa, |v| v.justify_end())
+                    .child(self.text(
+                        if self.installed_only {
+                            self.tr(
+                                "Turn off Installed only to see all matches.",
+                                "برای دیدن همهٔ نتایج، «فقط نصب‌شده‌ها» را خاموش کنید.",
+                            )
+                        } else {
+                            self.tr(
+                                "No matches. Try a different search.",
+                                "نتیجه‌ای پیدا نشد. عبارت دیگری جستجو کنید.",
+                            )
+                        },
+                        15.,
+                        colors().soft,
+                        650.,
+                    )),
+            )
         }
-        for id in ids {
-            list = list.child(self.pack_row(id, cx));
+        let lang = LANGUAGES[self.language].0;
+        let pack = |index, id, for_setup| view::ScrollRow {
+            index,
+            scroll: self.packs_scroll.clone(),
+            row: self
+                .pack_row(id, for_setup, cx)
+                .id(SharedString::from(format!("pack-{id}"))),
+        };
+        if self.tab == Tab::Models {
+            let mut index = 0;
+            let packages = self.prefs.caption_packages(lang);
+            let (translation, speech): (Vec<_>, Vec<_>) =
+                ids.into_iter().partition(|id| Self::is_translator(id));
+            for (mut rows, heading) in
+                [(speech, speech_heading), (translation, translation_heading)]
+            {
+                if rows.is_empty() {
+                    continue;
+                }
+                rows.sort_by_key(|id| !packages.contains(id));
+                list = list.child(
+                    h_flex()
+                        .flex_none()
+                        .bg(rgb(colors().canvas))
+                        .px(px(18.))
+                        .py_1()
+                        .when(self.prefs.fa, |v| v.justify_end())
+                        .child(self.text(heading, 14., colors().ink, 440.)),
+                );
+                index += 1; // Section heading
+                for id in rows {
+                    list = list.child(pack(index, id, packages.contains(&id)));
+                    index += 1;
+                }
+            }
+        } else {
+            for (index, id) in ids.into_iter().enumerate() {
+                list = list.child(pack(index, id, false));
+            }
         }
         let help = match self.tab {
-            Tab::Models => self.tr(
-                "Choose a speech model and a translator. Farsi speech skips translation.",
-                "یک مدل گفتار و یک مترجم انتخاب کنید. گفتار فارسی نیازی به ترجمه ندارد.",
-            ),
+            Tab::Models => match lang {
+                "fa" => self.tr(
+                    "Farsi speech needs only a speech model. You can skip translators.",
+                    "برای گفتار فارسی فقط مدل گفتار لازم است و نیازی به مترجم ندارید.",
+                ),
+                "en" => self.tr(
+                    "English speech needs a speech model and a translator.",
+                    "برای گفتار انگلیسی یک مدل گفتار و یک مترجم لازم است.",
+                ),
+                _ => self.tr(
+                    "Auto-detect needs a speech model and a translator. For Farsi audio, select Farsi in the editor.",
+                    "تشخیص خودکار به مدل گفتار و مترجم نیاز دارد. برای گفتار فارسی، در ویرایشگر «فارسی» را انتخاب کنید.",
+                ),
+            },
             Tab::Fonts => self.tr(
                 "Choose a caption font. Preview and export use the same font.",
                 "قلم زیرنویس را انتخاب کنید. پیش‌نمایش و خروجی از همین قلم استفاده می‌کنند.",
@@ -499,11 +585,16 @@ impl Studio {
             ("tools", Tab::Tools, self.tr("Tools", "ابزارها")),
         ] {
             tabs = tabs.child(
-                self.pill(id, label, self.tab == tab, cx)
+                self.pill(id, label, self.tab == tab, false, cx)
                     .on_click(cx.listener(move |s, _, w, cx| s.switch(tab, w, cx))),
             );
         }
-        let mut panel = v_flex().flex_1().min_h_0().gap_3().px_5().py_3();
+        let mut panel = v_flex()
+            .flex_1()
+            .min_h_0()
+            .gap(px(12.))
+            .px(px(16.))
+            .py(px(14.));
         let mut filters = h_flex()
             .gap_3()
             .when(self.prefs.fa, |v| v.flex_row_reverse());
@@ -513,19 +604,63 @@ impl Studio {
             panel = panel.child(tabs).child(
                 h_flex()
                     .when(self.prefs.fa, |v| v.justify_end())
-                    .child(self.text(help, 15., SOFT, 820.)),
+                    .child(self.text(help, 15., colors().soft, 820.)),
             );
         }
-        panel.child(filters
-                .child(Icon::new(IconName::Search))
-                .when(!compact,|v|v.child(self.text(self.tr("Search","جستجو"),14.,SOFT,90.)))
-                .child(div().flex_1().min_w_0().child(Input::new(&self.search).cleanable(true)))
-                .child(self.pill("installed",self.tr("Installed only","فقط نصب‌شده‌ها"),self.installed_only,cx)
-                    .on_click(cx.listener(|s,_,_,cx|{s.installed_only = !s.installed_only;cx.notify()}))))
-            .child(list)
-            .when(self.tab==Tab::Models, |v| v.child(h_flex().gap_3().when(self.prefs.fa, |v|v.flex_row_reverse())
-                .child(self.pill("special",self.tr("Persian specialist","مدل تخصصی فارسی"),self.prefs.specialist,cx)
-                    .disabled(self.busy).on_click(cx.listener(|s,_,_,cx|{s.prefs.specialist = !s.prefs.specialist;s.persist();cx.notify()})))
-                .child(self.text(self.tr("Used for Farsi. Auto-detect uses it when installed.","برای گفتار فارسی استفاده می‌شود. در حالت خودکار باید از قبل نصب شده باشد."),14.,SOFT,620.))))
+        let filters = filters
+            .child(Icon::new(IconName::Search))
+            .when(!compact, |v| {
+                v.child(self.text(self.tr("Search", "جستجو"), 14., colors().soft, 90.))
+            })
+            .child(
+                div().flex_1().min_w_0().child(
+                    self.access
+                        .expose(
+                            "search",
+                            accesskit::Role::SearchInput,
+                            self.tr("Search downloads", "جستجوی دانلودها"),
+                            Input::new(&self.search).cleanable(true),
+                        )
+                        .search(self.search.clone(), cx),
+                ),
+            )
+            .child(
+                self.pill(
+                    "installed",
+                    self.tr("Installed only", "فقط نصب‌شده‌ها"),
+                    self.installed_only,
+                    false,
+                    cx,
+                )
+                .on_click(cx.listener(|s, _, _, cx| {
+                    s.installed_only = !s.installed_only;
+                    s.packs_scroll.scroll_to_top_of_item(0);
+                    cx.notify();
+                })),
+            );
+        panel
+            .child(filters)
+            .child(view::scroll_area(list, &self.packs_scroll))
+            .when(self.tab == Tab::Models, |v| {
+                let specialist = self
+                    .pill(
+                        "special",
+                        self.tr("Persian specialist", "مدل تخصصی فارسی"),
+                        self.prefs.specialist,
+                        self.busy,
+                        cx,
+                    )
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        s.prefs.specialist = !s.prefs.specialist;
+                        s.persist();
+                        cx.notify();
+                    }));
+                v.child(h_flex().gap_3().when(self.prefs.fa, |v| v.flex_row_reverse())
+                    .child(specialist)
+                    .child(self.text(self.tr(
+                        "Used for Farsi. Auto-detect uses it when installed.",
+                        "برای گفتار فارسی استفاده می‌شود. در حالت خودکار باید از قبل نصب شده باشد."
+                    ), 14., colors().soft, 620.)))
+            })
     }
 }

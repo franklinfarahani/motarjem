@@ -91,7 +91,7 @@ impl CaptionInput {
         })
     }
 
-    fn select(&mut self, range: Range<usize>) {
+    pub(super) fn select(&mut self, range: Range<usize>) {
         self.editor.set_selection(if range.is_empty() {
             Selection::None
         } else {
@@ -100,7 +100,7 @@ impl CaptionInput {
         self.editor.set_cursor(self.cursor(range.end));
     }
 
-    fn selected(&self) -> Range<usize> {
+    pub(super) fn selected(&self) -> Range<usize> {
         let cur = self.editor.cursor();
         let (start, end) = self.editor.selection_bounds().unwrap_or((cur, cur));
         self.offset(start)..self.offset(end)
@@ -114,7 +114,7 @@ impl CaptionInput {
         self.redo.clear();
     }
 
-    fn refresh(&mut self, changed: bool, cx: &mut Context<Self>) {
+    pub(super) fn refresh(&mut self, changed: bool, cx: &mut Context<Self>) {
         self.dirty = true;
         if changed {
             cx.emit(Changed);
@@ -122,7 +122,12 @@ impl CaptionInput {
         cx.notify();
     }
 
-    fn replace(&mut self, range: Option<Range<usize>>, text: &str, cx: &mut Context<Self>) {
+    pub(super) fn replace(
+        &mut self,
+        range: Option<Range<usize>>,
+        text: &str,
+        cx: &mut Context<Self>,
+    ) {
         if self.marked.is_none() {
             self.snapshot();
         }
@@ -231,6 +236,11 @@ impl CaptionInput {
         self.refresh(false, cx);
     }
 
+    pub(super) fn recolor(&mut self, cx: &mut Context<Self>) {
+        self.dirty = true;
+        cx.notify();
+    }
+
     fn paint(&mut self, bounds: Bounds<Pixels>, window: &mut Window) {
         let zoom = f32::from(window.rem_size()) / 18.;
         let resize = self.bounds.size != bounds.size || self.zoom != zoom;
@@ -250,17 +260,27 @@ impl CaptionInput {
             });
             self.editor.shape_as_needed(&mut t.fonts, false);
             let mut pixels = RgbaImage::new(w, h);
-            let ink = Color::rgb(242, 245, 253);
-            let caret = Color::rgb(194, 179, 255);
+            let palette = colors();
+            let color = |rgb: u32| Color::rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8);
+            let ink = color(palette.ink);
+            let caret = color(palette.accent);
             self.editor.draw(
                 &mut t.fonts,
                 &mut t.cache,
                 ink,
                 caret,
-                Color::rgb(75, 65, 130),
-                ink,
+                color(if palette.contrast {
+                    palette.selected
+                } else {
+                    0x4b4182
+                }),
+                if palette.contrast {
+                    color(palette.on_selected)
+                } else {
+                    ink
+                },
                 |x, y, width, height, c| {
-                    let width = if c == caret { 3 } else { width };
+                    let width = if c == caret && width == 1 { 3 } else { width };
                     for yy in y.max(0)..(y + height as i32).min(h as i32) {
                         for xx in x.max(0)..(x + width as i32).min(w as i32) {
                             let dst = pixels.get_pixel_mut(xx as u32, yy as u32);
@@ -416,6 +436,7 @@ impl Studio {
         if self.busy {
             return;
         }
+        self.cancel_drag(cx);
         self.stop();
         self.selected = Some(index);
         self.position = self.cues[index].start;
@@ -433,20 +454,39 @@ impl Studio {
             }));
         })
         .detach();
+        cx.observe(&input, |_, _, cx| cx.notify()).detach();
         window.focus(&input.read(cx).focus);
         self.draft = Some((index, input));
         self.busy = true;
-        self.status(self.tr(
+        self.status(Status(
             "Leave empty to hide this caption.",
             "برای پنهان کردن زیرنویس، متن را پاک کنید.",
         ));
         self.preview(cx);
     }
 
+    pub(super) fn position_saved(&mut self) {
+        self.status(Status(
+            "Position saved for all captions.",
+            "موقعیت همهٔ زیرنویس‌ها ذخیره شد.",
+        ));
+    }
+
     pub(super) fn finish_edit(&mut self, apply: bool, cx: &mut Context<Self>) {
         let Some((i, input)) = self.draft.take() else {
             return;
         };
+        self.cancel_drag(cx);
+        let moved = self.position_changed();
+        if apply && moved && !self.save_position() {
+            // Both the text and position remain editable if the write failed.
+            self.draft = Some((i, input));
+            cx.notify();
+            return;
+        }
+        if !apply {
+            self.restore_position();
+        }
         self.pending_preview = None;
         self.busy = false;
         input.update(cx, |input, cx| input.release(cx));
@@ -455,15 +495,32 @@ impl Studio {
             self.cues[i].text = text;
             self.refresh_line(i, cx);
             self.edited = true;
-            self.status(self.tr(
+            self.status(Status(
                 "Caption updated. Export to save your changes.",
                 "زیرنویس ویرایش شد. برای ذخیره، خروجی بگیرید.",
             ));
+        } else if apply && moved {
+            self.position_saved();
         } else {
             self.ready();
         }
         self.preview(cx);
         cx.notify();
+    }
+
+    pub(super) fn edit_shortcut(&mut self, e: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
+        let Some((_, input)) = &self.draft else {
+            return false;
+        };
+        if input.read(cx).marked.is_some() {
+            return false;
+        }
+        match e.keystroke.key.as_str() {
+            "escape" => self.finish_edit(false, cx),
+            "enter" if e.keystroke.modifiers.control => self.finish_edit(true, cx),
+            _ => return false,
+        }
+        true
     }
 
     pub(super) fn editing(
@@ -476,43 +533,68 @@ impl Studio {
         v_flex()
             .flex_1()
             .min_w_0()
-            .bg(rgb(PANEL))
+            .bg(rgb(colors().panel))
             .p(px(20.))
             .gap(px(14.))
-            .on_key_down(cx.listener(|s, e: &KeyDownEvent, _, cx| {
-                match e.keystroke.key.as_str() {
-                    "escape" => s.finish_edit(false, cx),
-                    "enter" if e.keystroke.modifiers.control => s.finish_edit(true, cx),
-                    _ => return,
-                }
-                cx.stop_propagation();
-            }))
             .child(
                 h_flex()
                     .justify_between()
                     .when(self.prefs.fa, |v| v.flex_row_reverse())
-                    .child(self.text(self.tr("Edit caption", "ویرایش زیرنویس"), 18., INK, 250.))
+                    .child(self.text(
+                        self.tr("Edit caption", "ویرایش زیرنویس"),
+                        18.,
+                        colors().ink,
+                        250.,
+                    ))
                     .child(
-                        div()
-                            .text_sm()
-                            .text_color(rgb(SOFT))
-                            .child(self.number(&format!(
-                                "{} – {}",
-                                clock(cue.start),
-                                clock(cue.end)
-                            ))),
+                        div().text_sm().text_color(rgb(colors().soft)).child(
+                            self.number(&format!("{} – {}", clock(cue.start), clock(cue.end))),
+                        ),
                     ),
             )
             .child(
                 div()
                     .flex_1()
                     .min_h_0()
-                    .bg(rgb(CANVAS))
+                    .bg(rgb(colors().canvas))
                     .rounded_lg()
                     .border_1()
-                    .border_color(rgb(LILAC))
+                    .border_color(rgb(colors().accent))
                     .p(px(12.))
-                    .child(input),
+                    .child(
+                        self.access
+                            .expose(
+                                "caption",
+                                accesskit::Role::MultilineTextInput,
+                                self.tr("Caption text", "متن زیرنویس"),
+                                input.clone(),
+                            )
+                            .caption(input, cx),
+                    ),
+            )
+            .child(
+                h_flex()
+                    .when(self.prefs.fa, |v| v.justify_end())
+                    .child(self.text(
+                        if self.position_changed() {
+                            self.tr(
+                                "Apply moves all captions.",
+                                "با اعمال، همهٔ زیرنویس‌ها جابه‌جا می‌شوند.",
+                            )
+                        } else {
+                            self.tr(
+                                "Position affects all captions.",
+                                "موقعیت برای همهٔ زیرنویس‌هاست.",
+                            )
+                        },
+                        14.,
+                        if self.position_changed() {
+                            colors().accent
+                        } else {
+                            colors().soft
+                        },
+                        460.,
+                    )),
             )
             .child(
                 h_flex()
@@ -520,13 +602,23 @@ impl Studio {
                     .gap_2()
                     .when(self.prefs.fa, |v| v.flex_row_reverse())
                     .child(
-                        self.button("cancel-edit", self.tr("Cancel", "لغو"), false)
+                        self.button("cancel-edit", self.tr("Cancel", "لغو"), false, false)
                             .ghost()
-                            .on_click(cx.listener(|s, _, _, cx| s.finish_edit(false, cx))),
+                            .on_click(cx.listener(|s, _, w, cx| {
+                                s.finish_edit(false, cx);
+                                if s.draft.is_none() {
+                                    w.focus(&s.focus)
+                                }
+                            })),
                     )
                     .child(
-                        self.button("apply-edit", self.tr("Apply", "اعمال"), true)
-                            .on_click(cx.listener(|s, _, _, cx| s.finish_edit(true, cx))),
+                        self.button("apply-edit", self.tr("Apply", "اعمال"), true, false)
+                            .on_click(cx.listener(|s, _, w, cx| {
+                                s.finish_edit(true, cx);
+                                if s.draft.is_none() {
+                                    w.focus(&s.focus)
+                                }
+                            })),
                     ),
             )
     }

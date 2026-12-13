@@ -1,10 +1,13 @@
 #![windows_subsystem = "windows"]
 
+mod accessibility;
 mod dialogs;
 mod downloads;
 mod editor;
 mod inspector;
+mod palette;
 mod persian;
+use palette::colors;
 mod titlebar;
 mod updates;
 mod view;
@@ -14,6 +17,7 @@ use gpui_component::{
     button::*,
     h_flex,
     input::{Input, InputEvent, InputState},
+    scroll::{ScrollableElement, ScrollbarShow},
     v_flex,
 };
 use motarjem::{
@@ -30,13 +34,6 @@ use std::{
     time::Duration,
 };
 
-const CANVAS: u32 = 0x101622;
-const PANEL: u32 = 0x192131;
-const EDGE: u32 = 0x303c52;
-const INK: u32 = 0xf2f5fd;
-const SOFT: u32 = 0xa8b6cd;
-const LILAC: u32 = 0xc2b3ff;
-const MINT: u32 = 0x84e2ce;
 const LANGUAGES: [(&str, &str, &str); 3] = [
     ("auto", "Auto-detect", "تشخیص خودکار"),
     ("fa", "Farsi", "فارسی"),
@@ -53,7 +50,21 @@ enum Tab {
 
 type LabelCache = HashMap<(String, u32, u32, u32), (Arc<RenderImage>, f32, f32)>;
 
+#[derive(Clone, Copy)]
+struct Status(&'static str, &'static str);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Source {
+    Unchecked,
+    Checking,
+    Unreadable,
+    VideoOnly,
+    WithAudio,
+}
+
 struct Studio {
+    access: accessibility::Bridge,
+    seek_focus: FocusHandle,
     db: Library,
     prefs: Settings,
     tab: Tab,
@@ -61,6 +72,9 @@ struct Studio {
     search: Entity<InputState>,
     installed_only: bool,
     show_setup: bool,
+    show_style: bool,
+    expanded: bool,
+    line_width: u32,
     progress: Option<(Arc<Progress>, u64)>,
     update: updates::State,
     video: Option<PathBuf>,
@@ -72,7 +86,8 @@ struct Studio {
     pending_preview: Option<Task<()>>,
     typesetter: RefCell<persian::Typesetter>,
     labels: RefCell<LabelCache>,
-    lines: Vec<(Arc<RenderImage>, f32)>,
+    lines: HashMap<usize, view::CachedLine>,
+    row_focus: Vec<FocusHandle>,
     poster: Arc<Image>,
     sample: Arc<RenderImage>,
     frame: Option<Arc<RenderImage>>,
@@ -80,16 +95,22 @@ struct Studio {
     drag: Option<inspector::Drag>,
     #[cfg(test)]
     caption_handle: ScrollHandle,
+    #[cfg(test)]
+    preview_size: Size<Pixels>,
     playing: Option<Task<()>>,
     position: u64,
     duration: u64,
     mute: bool,
-    transcript_scroll: ScrollHandle,
+    transcript_scroll: ListState,
+    packs_scroll: ScrollHandle,
     timeline: ScrollHandle,
     revision: usize,
     confirmation: MessageDialog,
     busy: bool,
-    status: String,
+    status: Status,
+    details: Option<String>,
+    source: Source,
+    loading: bool,
     error: bool,
     edited: bool,
     output: Option<PathBuf>,
@@ -103,6 +124,13 @@ fn release_image(image: Arc<RenderImage>, cx: &mut App) {
 
 impl Studio {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        palette::watch(cx);
+        cx.observe_window_activation(window, |s, window, cx| {
+            if !window.is_window_active() {
+                s.cancel_drag(cx);
+            }
+        })
+        .detach();
         let studio = cx.weak_entity();
         window.on_window_should_close(cx, move |window, cx| {
             let Some(studio) = studio.upgrade() else {
@@ -146,13 +174,16 @@ impl Studio {
         let mut typesetter = persian::Typesetter::new();
         let sample = typesetter.poster();
         let search = cx.new(|cx| InputState::new(window, cx));
-        cx.subscribe(&search, |_, _, event: &InputEvent, cx| {
+        cx.subscribe(&search, |s, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
+                s.packs_scroll.scroll_to_top_of_item(0);
                 cx.notify()
             }
         })
         .detach();
         let mut s = Self {
+            access: accessibility::Bridge::new(window, cx),
+            seek_focus: cx.focus_handle().tab_stop(true),
             db,
             prefs,
             style,
@@ -161,6 +192,9 @@ impl Studio {
             search,
             installed_only: false,
             show_setup: false,
+            show_style: false,
+            expanded: false,
+            line_width: 480,
             progress: None,
             update: updates::State::Idle,
             video: None,
@@ -171,7 +205,8 @@ impl Studio {
             pending_preview: None,
             typesetter: RefCell::new(typesetter),
             labels: RefCell::default(),
-            lines: vec![],
+            lines: HashMap::new(),
+            row_focus: vec![],
             poster: Arc::new(Image::from_bytes(
                 ImageFormat::Svg,
                 include_bytes!("../assets/tehran.svg").to_vec(),
@@ -182,11 +217,14 @@ impl Studio {
             drag: None,
             #[cfg(test)]
             caption_handle: ScrollHandle::new(),
+            #[cfg(test)]
+            preview_size: Size::default(),
             playing: None,
             position: 0,
             duration: 0,
             mute: false,
-            transcript_scroll: ScrollHandle::new(),
+            transcript_scroll: ListState::new(0, ListAlignment::Top, px(160.)),
+            packs_scroll: ScrollHandle::new(),
             timeline: ScrollHandle::new(),
             revision: 0,
             confirmation: MessageDialog::new()
@@ -194,7 +232,10 @@ impl Studio {
                 .set_title("Motarjem")
                 .set_buttons(MessageButtons::OkCancel),
             busy: false,
-            status: String::new(),
+            status: Status("", ""),
+            details: None,
+            source: Source::Unchecked,
+            loading: false,
             error: false,
             edited: false,
             output: None,
@@ -216,39 +257,55 @@ impl Studio {
         if self.prefs.fa { fa } else { en }
     }
     fn ready(&mut self) {
-        self.status(self.tr(
+        self.status(Status(
             "Ready • Processing stays on this PC",
             "آماده • پردازش روی همین رایانه انجام می‌شود",
         ))
     }
-    fn status(&mut self, text: impl Into<String>) {
-        self.status = text.into();
+    fn status(&mut self, text: Status) {
+        self.status = text;
         self.error = false;
+        self.details = None;
         self.output = None;
     }
+    fn status_text(&self) -> &'static str {
+        self.tr(self.status.0, self.status.1)
+    }
     fn fail(&mut self, e: anyhow::Error) {
-        self.status(if self.prefs.fa {
-            match e.to_string().as_str() {
-                t if t.contains("No speech") => {
-                    "گفتاری پیدا نشد. زبان و صدای ویدیو را بررسی کنید.".to_owned()
-                }
-                t if t.contains("filename") => "نام دیگری برای ذخیرهٔ فایل انتخاب کنید.".to_owned(),
-                t if t.contains("caption text") => {
-                    "برای خروجی گرفتن، متن زیرنویس را وارد کنید.".to_owned()
-                }
-                _ => format!("خطا در انجام عملیات • {e}"),
-            }
-        } else {
-            format!("{e:#}")
+        self.status(match e.to_string().as_str() {
+            "Empty caption layer" => Status(
+                "No visible text. Check the caption or font.",
+                "متن دیده نمی‌شود. زیرنویس یا قلم را بررسی کنید.",
+            ),
+            "No frame found at this caption time" => Status(
+                "No frame here. Try another time.",
+                "تصویری پیدا نشد. زمان دیگری را امتحان کنید.",
+            ),
+            t if t.contains("No speech") => Status(
+                "No speech found. Check the language and audio.",
+                "گفتاری پیدا نشد. زبان و صدای ویدیو را بررسی کنید.",
+            ),
+            t if t.contains("filename") => Status(
+                "Choose a different file name.",
+                "نام دیگری برای ذخیرهٔ فایل انتخاب کنید.",
+            ),
+            t if t.contains("caption text") => Status(
+                "Enter caption text before exporting.",
+                "برای خروجی گرفتن، متن زیرنویس را وارد کنید.",
+            ),
+            _ => Status(
+                "Couldn’t finish. See details and retry.",
+                "عملیات ناموفق بود. جزئیات را بررسی کنید.",
+            ),
         });
+        self.details = Some(format!("{e:#}"));
         self.error = true;
     }
     fn has_unsaved_edits(&self, cx: &App) -> bool {
         self.edited
-            || self
-                .draft
-                .as_ref()
-                .is_some_and(|(i, input)| input.read(cx).value().trim() != self.cues[*i].text)
+            || self.draft.as_ref().is_some_and(|(i, input)| {
+                self.position_changed() || input.read(cx).value().trim() != self.cues[*i].text
+            })
     }
 
     fn persist(&mut self) {
@@ -300,6 +357,10 @@ impl Studio {
         self.tab = Tab::Studio;
         self.revision += 1;
         self.clear_frame(cx);
+        self.expanded = false;
+        self.show_style = false;
+        self.source = Source::Unchecked;
+        self.loading = false;
         self.video = Some(path);
         self.cues.clear();
         self.refresh_lines(cx);
@@ -307,25 +368,20 @@ impl Studio {
         self.position = 0;
         self.duration = 0;
         self.edited = false;
-        self.status(self.tr(
-            "Choose the spoken language, then generate captions.",
-            "زبان گفتار را انتخاب کنید و زیرنویس بسازید.",
-        ));
         if self.db.ready("video") {
             self.preview(cx)
         } else {
-            self.status(self.tr(
+            self.status(Status(
                 "Download FFmpeg to preview and export video.",
                 "برای پیش‌نمایش و خروجی ویدیو، ابزار ویدیو را دانلود کنید.",
             ));
-            self.tab = Tab::Tools;
             cx.notify();
         }
     }
 
     fn stop(&mut self) {
         if self.playing.take().is_some() {
-            self.status(self.tr("Paused", "پخش متوقف شد"));
+            self.status(Status("Paused", "پخش متوقف شد"));
         }
     }
     fn clear_frame(&mut self, cx: &mut Context<Self>) {
@@ -344,17 +400,17 @@ impl Studio {
         if self.selected != active {
             self.selected = active;
             if let Some(i) = active {
-                self.transcript_scroll.scroll_to_item(i);
+                self.reveal_cue(i);
             }
         }
     }
     fn seek(&mut self, time: u64, cx: &mut Context<Self>) {
-        if self.busy {
+        if self.busy || self.draft.is_some() || self.duration == 0 {
             return;
         }
-        let restart = self.playing.is_some();
+        let restart = self.playing.is_some() && time < self.duration.saturating_sub(80);
         self.stop();
-        self.position = time.min(self.duration.saturating_sub(60));
+        self.position = time.min(self.duration);
         self.highlight();
         if restart {
             self.play(cx)
@@ -375,8 +431,9 @@ impl Studio {
             self.position = 0;
         }
         self.revision += 1;
+        self.loading = false;
         let start = self.position;
-        self.status(self.tr("Playing preview", "در حال پخش پیش‌نمایش"));
+        self.status(Status("Playing preview", "در حال پخش پیش‌نمایش"));
         let rx = player::play(
             self.db.clone(),
             video,
@@ -392,7 +449,7 @@ impl Studio {
                     match picture {
                         Ok(frame) => {
                             if first && !s.mute && !frame.sound {
-                                s.status(s.tr(
+                                s.status(Status(
                                     "Playing without audio • Check the track or output device",
                                     "پخش بی‌صدا • صدا یا دستگاه خروجی را بررسی کنید",
                                 ));
@@ -422,37 +479,88 @@ impl Studio {
             this.update(cx, |s, cx| {
                 s.stop();
                 s.position = s.duration;
-                s.status(s.tr("Preview finished", "پیش‌نمایش به پایان رسید"));
+                s.status(Status("Preview finished", "پیش‌نمایش به پایان رسید"));
                 cx.notify()
             })
             .ok();
         }));
         cx.notify()
     }
+    fn probe(&mut self, video: PathBuf, cx: &mut Context<Self>) {
+        let db = self.db.clone();
+        if !db.ready("video") {
+            return;
+        }
+        self.source = Source::Checking;
+        self.status(Status("Checking video…", "در حال بررسی ویدیو…"));
+        let revision = self.revision;
+        let task = cx
+            .background_executor()
+            .spawn(async move { media::probe(&db, &video) });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |s, cx| {
+                if s.revision != revision {
+                    return;
+                }
+                match result {
+                    Ok(info) => {
+                        s.duration = info.duration;
+                        if info.has_audio {
+                            s.source = Source::WithAudio;
+                            s.status(Status(
+                                "Choose the language you hear in the video.",
+                                "زبان گفتار ویدیو را انتخاب کنید.",
+                            ));
+                        } else {
+                            s.source = Source::VideoOnly;
+                            s.status(Status(
+                                "No audio track. Preview only.",
+                                "ویدیو صدا ندارد. فقط پیش‌نمایش در دسترس است.",
+                            ));
+                        }
+                        s.preview(cx);
+                    }
+                    Err(e) => {
+                        s.source = Source::Unreadable;
+                        s.status(Status(
+                            "Can’t read this video. Choose another file.",
+                            "ویدیو خوانده نشد. فایل دیگری انتخاب کنید.",
+                        ));
+                        s.details = Some(format!("{e:#}"));
+                        s.error = true;
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
     fn preview(&mut self, cx: &mut Context<Self>) {
         self.stop();
         let Some(video) = self.video.clone() else {
             return;
         };
+        match self.source {
+            Source::Unchecked => return self.probe(video, cx),
+            Source::Checking | Source::Unreadable => return,
+            Source::WithAudio | Source::VideoOnly => {}
+        }
+        self.loading = true;
         let mut cue = self.selected.map(|i| self.cues[i].clone());
         if let (Some((_, input)), Some(cue)) = (&self.draft, &mut cue) {
             cue.text = input.read(cx).value();
         }
         let style = self.style.clone();
-        let time = self.position;
+        let time = self.position.min(self.duration.saturating_sub(60));
         let db = self.db.clone();
         self.revision += 1;
         let rev = self.revision;
 
         let renderer = cx.svg_renderer();
-        let duration = self.duration;
         cx.notify();
         let task = cx.background_executor().spawn(async move {
-            let len = if duration == 0 {
-                media::duration(&db, &video)?
-            } else {
-                duration
-            };
             // Decode directly. GPUI's normal asset cache would retain every distinct still.
             let bytes = media::preview_at(&db, &video, None, &style, time)?;
             let overlay = cue
@@ -460,7 +568,7 @@ impl Studio {
                 .map(|c| inspector::Overlay::render(&db, &c, &style))
                 .transpose()?;
             let frame = Image::from_bytes(ImageFormat::Png, bytes).to_image_data(renderer)?;
-            anyhow::Ok((frame, len, overlay))
+            anyhow::Ok((frame, overlay))
         });
         cx.spawn(async move |this, cx| {
             let result = task.await;
@@ -468,9 +576,9 @@ impl Studio {
                 if s.revision != rev {
                     return;
                 }
+                s.loading = false;
                 match result {
-                    Ok((frame, len, overlay)) => {
-                        s.duration = len;
+                    Ok((frame, overlay)) => {
                         s.clear_frame(cx);
                         s.overlay = overlay;
                         s.frame = Some(frame);
@@ -490,7 +598,7 @@ impl Studio {
         let Some(video) = self.video.clone() else {
             return;
         };
-        if self.busy {
+        if self.busy || self.source != Source::WithAudio {
             return;
         }
         self.stop();
@@ -516,7 +624,7 @@ impl Studio {
 
     fn transcribe(&mut self, video: PathBuf, lang: &'static str, cx: &mut Context<Self>) {
         self.busy = true;
-        self.status(self.tr(
+        self.status(Status(
             "Generating Farsi captions locally…",
             "در حال ساخت زیرنویس فارسی روی رایانه…",
         ));
@@ -536,8 +644,8 @@ impl Studio {
                         s.selected = Some(0);
                         s.edited = false;
                         s.position = s.cues[0].start;
-                        s.transcript_scroll.scroll_to_top_of_item(0);
-                        s.status(s.tr(
+                        s.transcript_scroll.scroll_to(ListOffset::default());
+                        s.status(Status(
                             "Play the video or select a caption to review it.",
                             "ویدیو را پخش کنید یا برای بررسی، زیرنویسی را انتخاب کنید.",
                         ));
@@ -558,6 +666,15 @@ impl Studio {
             return;
         };
         if self.busy || self.cues.is_empty() {
+            return;
+        }
+        if self.cues.iter().all(|cue| cue.text.trim().is_empty()) {
+            self.status(Status(
+                "All captions are hidden. Edit one to add text.",
+                "همهٔ زیرنویس‌ها پنهان‌اند. متن یکی را ویرایش کنید.",
+            ));
+            self.error = true;
+            cx.notify();
             return;
         }
         let ext = if srt { "srt" } else { "mp4" };
@@ -592,9 +709,9 @@ impl Studio {
         let db = self.db.clone();
         self.busy = true;
         self.status(if srt {
-            self.tr("Saving subtitles…", "در حال ذخیرهٔ زیرنویس…")
+            Status("Saving subtitles…", "در حال ذخیرهٔ زیرنویس…")
         } else {
-            self.tr("Rendering 1080 × 1920 video…", "در حال ساخت ویدیوی عمودی…")
+            Status("Rendering 1080 × 1920 video…", "در حال ساخت ویدیوی عمودی…")
         });
         cx.notify();
         let task = cx.background_executor().spawn(async move {
@@ -612,8 +729,19 @@ impl Studio {
                 match result {
                     Ok(file) => {
                         s.edited = false;
-                        s.status(format!("{} {}", s.tr("Saved", "ذخیره شد"), file.display()));
+                        s.status(Status("Saved", "ذخیره شد"));
                         s.output = Some(file);
+                    }
+                    Err(e)
+                        if e.downcast_ref::<std::io::Error>().is_some_and(|io| {
+                            io.kind() == std::io::ErrorKind::PermissionDenied
+                        }) =>
+                    {
+                        s.status(Status(
+                            "Can't save here. Choose another folder.",
+                            "ذخیره نشد. پوشهٔ دیگری انتخاب کنید.",
+                        ));
+                        s.error = true;
                     }
                     Err(e) => s.fail(e),
                 }
@@ -632,17 +760,15 @@ fn init_ui(cx: &mut App) {
         .expect("embedded Inter font");
     gpui_component::init(cx);
     Theme::change(ThemeMode::Dark, None, cx);
-    Theme::global_mut(cx).font_family = "Inter".into();
+    let theme = Theme::global_mut(cx);
+    theme.font_family = "Inter".into();
+    theme.scrollbar_show = ScrollbarShow::Always;
+    palette::init(cx);
 }
 
 fn main() {
     Application::new().with_assets(inspector::Assets).run(|cx| {
         init_ui(cx);
-        let theme = Theme::global_mut(cx);
-        theme.primary = rgb(LILAC).into();
-        theme.primary_foreground = rgb(CANVAS).into();
-        theme.primary_hover = rgb(0xd2c8ff).into();
-        theme.primary_active = rgb(0xaf99fb).into();
         let bounds = Bounds::centered(None, size(px(1100.), px(780.)), cx);
         cx.open_window(
             WindowOptions {
@@ -650,12 +776,14 @@ fn main() {
                     title: Some("Motarjem".into()),
                     ..gpui_component::TitleBar::title_bar_options()
                 }),
+                show: false,
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(950.), px(620.))),
                 ..Default::default()
             },
             |window, cx| {
                 let view = cx.new(|cx| Studio::new(window, cx));
+                window.activate_window();
                 cx.new(|cx| Root::new(view, window, cx))
             },
         )

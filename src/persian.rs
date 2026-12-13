@@ -67,18 +67,25 @@ impl Typesetter {
         }
     }
 
-    pub fn line(&mut self, text: &str, scale: f32) -> (Arc<RenderImage>, f32) {
-        self.draw(text, false, scale)
+    pub fn line(&mut self, text: &str, scale: f32, width: u32) -> (Arc<RenderImage>, f32) {
+        self.draw(text, false, scale, width * 2)
     }
 
     pub fn poster(&mut self) -> Arc<RenderImage> {
-        self.draw("سلام، به تهران خوش آمدید", true, 1.).0
+        self.draw("سلام، به تهران خوش آمدید", true, 1., 720).0
     }
 
-    fn draw(&mut self, text: &str, centered: bool, scale: f32) -> (Arc<RenderImage>, f32) {
+    fn draw(
+        &mut self,
+        text: &str,
+        centered: bool,
+        scale: f32,
+        width: u32,
+    ) -> (Arc<RenderImage>, f32) {
         let mut buffer = Buffer::new(&mut self.fonts, Metrics::new(38. * scale, 67. * scale));
         let mut buffer = buffer.borrow_with(&mut self.fonts);
-        buffer.set_size(Some(716.), None);
+        let wrap = width as f32 - 4.;
+        buffer.set_size(Some(wrap), None);
         buffer.set_text(
             &format!("\u{200f}{}", text.trim()),
             &Attrs::new().family(Family::Name("Noto Sans Arabic")),
@@ -90,14 +97,20 @@ impl Typesetter {
             buffer
                 .layout_runs()
                 .next()
-                .map_or(0, |run| ((716. - run.line_w) * 0.5) as i32)
+                .map_or(0, |run| ((wrap - run.line_w) * 0.5) as i32)
         } else {
             0
         };
-        let mut image = RgbaImage::new(720, height);
+        let mut image = RgbaImage::new(width, height);
+        // The poster previews video output, independent of the Windows theme.
+        let ink = if centered {
+            0xf4f6ff
+        } else {
+            crate::colors().ink
+        };
         buffer.draw(
             &mut self.cache,
-            Color::rgb(244, 246, 255),
+            Color::rgb((ink >> 16) as u8, (ink >> 8) as u8, ink as u8),
             |x, y, _, _, c| {
                 if let Some(pixel) = image.get_pixel_mut_checked((x + 2 - offset) as u32, y as u32)
                 {
@@ -141,11 +154,15 @@ mod tests {
     #[test]
     fn transcript_renders_and_wraps() {
         let mut t = Typesetter::new();
-        let (image, height) = t.line("سلام دنیا، چطوری؟", 1.);
+        let (image, height) = t.line("سلام دنیا، چطوری؟", 1., 360);
         assert_eq!(height, 33.5);
         let data = image.as_bytes(0).unwrap();
         assert!(data.chunks_exact(4).filter(|p| p[3] > 0).count() > 400);
-        assert!(t.line(&"یک جمله فارسی ".repeat(8), 1.).1 > height);
+        let long = "یک جمله فارسی ".repeat(8);
+        let narrow = t.line(&long, 1., 432).1;
+        let wide = t.line(&long, 1., 720).1;
+        assert!(narrow > wide && wide > height);
+        assert!(t.line(&long, 1.5, 432).1 > narrow);
         let poster = t.poster();
         let pixels = poster
             .as_bytes(0)

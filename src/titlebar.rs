@@ -92,6 +92,7 @@ unsafe extern "system" fn hit_test(
     // either a non-client hit code or ordinary client coordinates.
     unsafe {
         match msg {
+            WM_SYSCOLORCHANGE | WM_SETTINGCHANGE | WM_THEMECHANGED => crate::palette::changed(),
             WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK | WM_LBUTTONDOWN | WM_LBUTTONDBLCLK
                 if layout != 0 =>
             {

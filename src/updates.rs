@@ -22,7 +22,7 @@ impl Studio {
                 match result {
                     Ok(Some(release)) => s.update = State::Available(release),
                     Ok(None) if manual && !s.busy => {
-                        s.status(s.tr("Motarjem is up to date", "مترجم به‌روز است"))
+                        s.status(Status("Motarjem is up to date", "مترجم به‌روز است"))
                     }
                     Err(e) if manual && !s.busy => s.fail(e),
                     _ => {}
@@ -34,7 +34,7 @@ impl Studio {
         cx.notify();
     }
 
-    pub(super) fn update_button(&self, cx: &Context<Self>) -> Option<Button> {
+    pub(super) fn update_button(&self, cx: &Context<Self>) -> Option<accessibility::Control> {
         let feed = Feed::configured()?;
         let tip = match &self.update {
             State::Idle => format!(
@@ -56,7 +56,7 @@ impl Studio {
         let checking = matches!(self.update, State::Checking);
         let actionable = matches!(self.update, State::Available(_) | State::Ready(_));
         Some(
-            Button::new("app-update")
+            self.control("app-update")
                 .small()
                 .tab_stop(true)
                 .icon(Icon::default().path("update.svg"))
@@ -82,7 +82,7 @@ impl Studio {
 
     fn restart_for_update(&mut self, cx: &mut Context<Self>) {
         if self.has_unsaved_edits(cx) {
-            self.status(self.tr(
+            self.status(Status(
                 "Export your edits before restarting.",
                 "پیش از راه‌اندازی دوباره، از تغییرات خروجی بگیرید.",
             ));
@@ -109,7 +109,7 @@ impl Studio {
     fn download_update(&mut self, feed: &Feed, release: Release, cx: &mut Context<Self>) {
         self.stop();
         let progress = self.start_progress(release.size, cx);
-        self.status(self.tr("Downloading Motarjem…", "در حال دانلود مترجم…"));
+        self.status(Status("Downloading Motarjem…", "در حال دانلود مترجم…"));
         let feed = feed.clone();
         let task = cx
             .background_executor()
@@ -122,13 +122,13 @@ impl Studio {
                 match result {
                     Ok(staged) => {
                         s.update = State::Ready(staged);
-                        s.status(s.tr(
+                        s.status(Status(
                             "Update ready • Click the arrow to restart",
                             "به‌روزرسانی آماده است • برای راه‌اندازی دوباره روی پیکان بزنید",
                         ));
                     }
                     Err(e) if e.to_string() == "Cancelled" => {
-                        s.status(s.tr("Download cancelled", "دانلود لغو شد"))
+                        s.status(Status("Download cancelled", "دانلود لغو شد"))
                     }
                     Err(e) => s.fail(e),
                 }

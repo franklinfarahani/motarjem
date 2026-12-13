@@ -26,6 +26,7 @@ impl AssetSource for Assets {
 
 pub(super) struct Overlay {
     pub image: Arc<RenderImage>,
+    pub near_edge: bool,
     anchor: (u8, u8),
     // Tight text bounds in fractions of the video, including wrapped lines.
     bounds: [f32; 4],
@@ -45,6 +46,8 @@ impl Overlay {
         }
         anyhow::ensure!(l < r && t < b, "Empty caption layer");
         Ok(Self {
+            // Include a small margin because the frame can cut between lines of text.
+            near_edge: l < 10 || t < 20 || r > 530 || b > 940,
             image: Arc::new(RenderImage::new([image::Frame::new(layer)])),
             anchor: (style.caption_x, style.caption_y),
             bounds: [
@@ -61,9 +64,19 @@ pub(super) struct Drag {
     start: Point<Pixels>,
     size: (f32, f32),
     anchor: (u8, u8),
+    current: (u8, u8),
 }
 
 impl Drag {
+    pub(super) fn new(start: Point<Pixels>, size: (f32, f32), anchor: (u8, u8)) -> Self {
+        Self {
+            start,
+            size,
+            anchor,
+            current: anchor,
+        }
+    }
+
     fn at(&self, p: Point<Pixels>) -> (u8, u8) {
         let delta = p - self.start;
         let x = self.anchor.0 as f32 + 100. * f32::from(delta.x) / self.size.0;
@@ -76,16 +89,26 @@ impl Drag {
 }
 
 impl Studio {
-    pub(super) fn drag_move(&mut self, e: &MouseMoveEvent, cx: &mut Context<Self>) {
-        let Some(drag) = &self.drag else { return };
-        if !e.dragging() {
-            self.drag = None;
-            self.style.caption_x = self.prefs.caption_x;
-            self.style.caption_y = self.prefs.caption_y;
+    // Pointer motion is transient. Only a completed gesture changes the draft style.
+    fn caption_position(&self) -> (u8, u8) {
+        self.drag
+            .as_ref()
+            .map_or((self.style.caption_x, self.style.caption_y), |d| d.current)
+    }
+
+    pub(super) fn cancel_drag(&mut self, cx: &mut Context<Self>) {
+        if self.drag.take().is_some() {
             cx.notify();
+        }
+    }
+
+    pub(super) fn drag_move(&mut self, e: &MouseMoveEvent, cx: &mut Context<Self>) {
+        let Some(drag) = &mut self.drag else { return };
+        if !e.dragging() {
+            self.cancel_drag(cx);
             return;
         }
-        (self.style.caption_x, self.style.caption_y) = drag.at(e.position);
+        drag.current = drag.at(e.position);
         cx.notify();
     }
 
@@ -96,18 +119,57 @@ impl Studio {
         }
     }
 
-    fn place(&mut self, x: u8, y: u8, cx: &mut Context<Self>) {
-        self.style.caption_x = x;
-        self.style.caption_y = y;
-        if (x, y) != (self.prefs.caption_x, self.prefs.caption_y) {
-            self.prefs.caption_x = x;
-            self.prefs.caption_y = y;
-            self.persist();
-            if self.video.is_some() && (self.selected.is_some() || self.playing.is_some()) {
-                self.preview(cx);
-            }
+    pub(super) fn position_changed(&self) -> bool {
+        (self.style.caption_x, self.style.caption_y) != (self.prefs.caption_x, self.prefs.caption_y)
+    }
+
+    pub(super) fn restore_position(&mut self) {
+        self.style.caption_x = self.prefs.caption_x;
+        self.style.caption_y = self.prefs.caption_y;
+    }
+
+    pub(super) fn save_position(&mut self) -> bool {
+        let mut next = self.prefs.clone();
+        next.caption_x = self.style.caption_x;
+        next.caption_y = self.style.caption_y;
+        if let Err(error) = self.db.save(&next) {
+            let full = error
+                .downcast_ref::<std::io::Error>()
+                .is_some_and(|e| e.kind() == std::io::ErrorKind::StorageFull);
+            self.status(if full {
+                Status(
+                    "Free up disk space and retry.",
+                    "فضای دیسک را آزاد و دوباره تلاش کنید.",
+                )
+            } else {
+                Status(
+                    "Position not saved. Check write access.",
+                    "موقعیت ذخیره نشد. دسترسی نوشتن را بررسی کنید.",
+                )
+            });
+            self.error = true;
+            return false;
         }
+        self.prefs = next;
+        true
+    }
+
+    fn place(&mut self, x: u8, y: u8, cx: &mut Context<Self>) {
         cx.notify();
+        if (x, y) == (self.style.caption_x, self.style.caption_y) {
+            return;
+        }
+        (self.style.caption_x, self.style.caption_y) = (x, y);
+        if self.draft.is_none() {
+            if !self.save_position() {
+                self.restore_position();
+                return;
+            }
+            self.position_saved();
+        }
+        if self.video.is_some() && (self.selected.is_some() || self.playing.is_some()) {
+            self.preview(cx);
+        }
     }
 
     pub(super) fn caption_canvas(
@@ -117,7 +179,7 @@ impl Studio {
         h: f32,
         cx: &Context<Self>,
     ) -> Div {
-        let anchor = (self.style.caption_x, self.style.caption_y);
+        let anchor = self.caption_position();
         let x = anchor.0 as f32 / 100.;
         let y = anchor.1 as f32 / 100.;
         let [left, top, width, height] = if self.video.is_none() {
@@ -143,7 +205,8 @@ impl Studio {
             );
             let [l, t, a, b] = layer.bounds;
             [l + dx, t + dy, a, b]
-        } else if self.frame.is_some()
+        } else if self.draft.is_none()
+            && self.frame.is_some()
             && self
                 .selected
                 .is_some_and(|i| !self.cues[i].text.trim().is_empty())
@@ -171,8 +234,8 @@ impl Studio {
                 .border_1()
                 .border_color(transparent_black())
                 .rounded_sm()
-                .hover(|v| v.border_color(rgb(LILAC)))
-                .when(dragging, |v| v.border_color(rgb(LILAC)))
+                .hover(|v| v.border_color(rgb(colors().accent)))
+                .when(dragging, |v| v.border_color(rgb(colors().accent)))
                 .cursor(if dragging {
                     CursorStyle::ClosedHand
                 } else {
@@ -182,11 +245,10 @@ impl Studio {
                     MouseButton::Left,
                     cx.listener(move |s, e: &MouseDownEvent, window, cx| {
                         window.prevent_default();
-                        s.drag = Some(Drag {
-                            start: e.position,
-                            size: (w, h),
-                            anchor,
-                        });
+                        if s.drag.is_some() {
+                            return;
+                        }
+                        s.drag = Some(Drag::new(e.position, (w, h), anchor));
                         if s.video.is_some() && s.overlay.is_none() {
                             s.preview(cx)
                         }
@@ -198,9 +260,19 @@ impl Studio {
 }
 
 impl Studio {
-    fn tool(&self, id: &'static str, tip: &'static str, selected: bool, cx: &App) -> Button {
-        let color = if selected { 0x414064 } else { PANEL };
-        Button::new(id)
+    fn tool(
+        &self,
+        id: &'static str,
+        tip: &'static str,
+        selected: bool,
+        cx: &App,
+    ) -> accessibility::Control {
+        let color = if selected {
+            colors().selected
+        } else {
+            colors().panel
+        };
+        self.control(id)
             .small()
             .tab_stop(true)
             .tooltip(tip)
@@ -208,9 +280,16 @@ impl Studio {
                 ButtonCustomVariant::new(cx)
                     .color(rgb(color).into())
                     .border(rgb(color).into())
-                    .foreground(rgb(if selected { LILAC } else { INK }).into())
-                    .hover(rgb(0x37435b).into())
-                    .active(rgb(0x514780).into()),
+                    .foreground(
+                        rgb(if selected {
+                            colors().on_selected
+                        } else {
+                            colors().ink
+                        })
+                        .into(),
+                    )
+                    .hover(rgb(if colors().contrast { color } else { 0x37435b }).into())
+                    .active(rgb(if colors().contrast { color } else { 0x514780 }).into()),
             )
             .rounded(px(4.))
             .size(px((26. * self.scale()).clamp(24., 34.)))
@@ -222,12 +301,12 @@ impl Studio {
         h_flex()
             .gap(px(2.))
             .p(px(2.))
-            .bg(rgb(PANEL))
+            .bg(rgb(colors().panel))
             .rounded(px(6.))
     }
 
     fn axis(&self, horizontal: bool, cx: &Context<Self>) -> Div {
-        let (x, y) = (self.style.caption_x, self.style.caption_y);
+        let (x, y) = self.caption_position();
         let (axis, value, lo, hi, minus, plus, less, more) = if horizontal {
             (
                 "X",
@@ -254,7 +333,7 @@ impl Studio {
         let step = |id, tip, icon, at| {
             self.tool(id, tip, false, cx)
                 .icon(icon)
-                .disabled(self.busy || value == at)
+                .disabled((self.busy && self.draft.is_none()) || value == at)
                 .on_click(cx.listener(move |s, _, _, cx| {
                     if horizontal {
                         s.place(at, y, cx)
@@ -276,119 +355,60 @@ impl Studio {
                     .w(px(52. * self.scale().min(1.25)))
                     .gap(px(5.))
                     .text_size(px(12. * self.scale().min(1.25)))
-                    .child(div().text_color(rgb(SOFT)).child(axis))
+                    .child(div().text_color(rgb(colors().soft)).child(axis))
                     .child(self.number(&format!("{value}%"))),
             )
             .child(step(plus, more, IconName::Plus, (value + 1).min(hi)))
     }
 
-    pub(super) fn inspector(&self, cx: &Context<Self>) -> Div {
+    pub(super) fn playback(&self, compact: bool, cx: &Context<Self>) -> Div {
         let frac = (self.position as f32 / self.duration.max(1) as f32).clamp(0., 1.);
         let playing = self.playing.is_some();
-        let mut frames = self.segment();
-        for (id, tip, crop) in [
-            (
-                "fit.svg",
-                self.tr("Fit • Blurred background", "کامل با پس‌زمینهٔ محو"),
-                false,
-            ),
-            (
-                "fill.svg",
-                self.tr("Fill • Center crop", "برش از وسط"),
-                true,
-            ),
-        ] {
-            frames = frames.child(
-                self.tool(id, tip, self.style.crop == crop, cx)
-                    .icon(Icon::default().path(id))
-                    .on_click(cx.listener(move |s, _, _, cx| {
-                        s.style.crop = crop;
-                        s.preview(cx)
-                    })),
-            );
-        }
-        let mut colors = self.segment();
-        for (id, tip, gold, color) in [
-            ("white", self.tr("White", "سفید"), false, 0xffffff),
-            ("gold", self.tr("Gold", "طلایی"), true, 0xffde45),
-        ] {
-            let active = self.style.yellow == gold;
-            colors = colors.child(
-                self.tool(id, tip, active, cx)
-                    .child(
-                        div()
-                            .size(px(16.))
-                            .rounded(px(4.))
-                            .bg(rgb(color))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .when(active, |v| {
-                                v.child(Icon::new(IconName::Check).text_color(rgb(CANVAS)).xsmall())
-                            }),
-                    )
-                    .on_click(cx.listener(move |s, _, _, cx| {
-                        s.style.yellow = gold;
-                        s.preview(cx)
-                    })),
-            );
-        }
-        let mut align = self.segment();
-        for (id, tip, y) in [
-            ("top.svg", self.tr("Top", "بالا"), 20),
-            ("middle.svg", self.tr("Middle", "وسط"), 50),
-            ("bottom.svg", self.tr("Bottom", "پایین"), 75),
-        ] {
-            align = align.child(
-                self.tool(id, tip, self.style.caption_y == y, cx)
-                    .icon(Icon::default().path(id))
-                    .on_click(cx.listener(move |s, _, _, cx| s.place(s.style.caption_x, y, cx))),
-            );
-        }
-        let group = |en, fa, controls: Div| {
-            v_flex()
-                .gap(px(4.))
-                .when(self.prefs.fa, |v| v.items_end())
-                .child(div().font_weight(FontWeight::MEDIUM).child(self.text(
-                    self.tr(en, fa),
-                    11.,
-                    SOFT,
-                    110.,
-                )))
-                .child(controls)
-        };
-        let row = || {
-            h_flex()
-                .w_full()
-                .justify_between()
-                .when(self.prefs.fa, |v| v.flex_row_reverse())
-        };
+
         v_flex()
-            .w(px(334. * self.scale().clamp(1., 1.15)))
-            .max_w_full()
+            .w_full()
             .gap(px(6.))
             .child(
-                div()
-                    .id("seek")
-                    .track_scroll(&self.timeline)
-                    .cursor_pointer()
-                    .py(px(4.))
-                    .child(
-                        div().h(px(4.)).w_full().rounded_full().bg(rgb(EDGE)).child(
-                            div()
-                                .h_full()
-                                .w(relative(frac))
-                                .rounded_full()
-                                .bg(rgb(LILAC)),
-                        ),
+                self.access
+                    .expose(
+                        "seek",
+                        accesskit::Role::Slider,
+                        self.tr("Playback position", "موقعیت پخش"),
+                        div()
+                            .id("seek")
+                            .track_scroll(&self.timeline)
+                            .when(!self.busy && self.duration > 0, |v| {
+                                v.track_focus(&self.seek_focus).cursor_pointer()
+                            })
+                            .border_1()
+                            .border_color(transparent_black())
+                            .rounded_md()
+                            .focus(|v| v.border_color(rgb(colors().focus)))
+                            .py(px(6.))
+                            .px(px(2.))
+                            .child(
+                                div()
+                                    .h(px(4.))
+                                    .w_full()
+                                    .rounded_full()
+                                    .bg(rgb(colors().track))
+                                    .child(
+                                        div()
+                                            .h_full()
+                                            .w(relative(frac))
+                                            .rounded_full()
+                                            .bg(rgb(colors().primary)),
+                                    ),
+                            )
+                            .on_click(cx.listener(|s, e: &ClickEvent, _, cx| {
+                                let bounds = s.timeline.bounds();
+                                let ratio = (f32::from(e.position().x - bounds.origin.x)
+                                    / f32::from(bounds.size.width).max(1.))
+                                .clamp(0., 1.);
+                                s.seek((ratio * s.duration as f32) as u64, cx);
+                            })),
                     )
-                    .on_click(cx.listener(|s, e: &ClickEvent, _, cx| {
-                        let bounds = s.timeline.bounds();
-                        let ratio = (f32::from(e.position().x - bounds.origin.x)
-                            / f32::from(bounds.size.width).max(1.))
-                        .clamp(0., 1.);
-                        s.seek((ratio * s.duration as f32) as u64, cx);
-                    })),
+                    .slider(self, cx),
             )
             .child(
                 h_flex()
@@ -411,9 +431,13 @@ impl Studio {
                     )
                     .child(
                         div()
-                            .text_size(px(12. * self.scale()))
+                            .text_size(px(if compact {
+                                (12. * self.scale()).min(17.)
+                            } else {
+                                12. * self.scale()
+                            }))
                             .child(self.number(&format!(
-                                "{}  /  {}",
+                                "{} / {}",
                                 clock(self.position),
                                 clock(self.duration)
                             ))),
@@ -442,40 +466,172 @@ impl Studio {
                             }
                             cx.notify()
                         })),
-                    ),
+                    )
+                    .when(compact, |v| {
+                        v.child(
+                            self.pill(
+                                "style",
+                                self.tr("Style", "ظاهر"),
+                                self.show_style,
+                                false,
+                                cx,
+                            )
+                            .small()
+                            .tab_stop(true)
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.show_style = !s.show_style;
+                                cx.notify();
+                            })),
+                        )
+                    })
+                    .when(!self.expanded, |v| {
+                        v.child(
+                            self.tool(
+                                "expand-preview",
+                                self.tr("Expand preview", "بزرگ‌نمایی پیش‌نمایش"),
+                                false,
+                                cx,
+                            )
+                            .disabled(false)
+                            .icon(IconName::Maximize)
+                            .on_click(cx.listener(|s, _, w, cx| s.toggle_preview(w, cx))),
+                        )
+                    }),
             )
-            .child(div().h_px().bg(rgb(EDGE)).my(px(2.)))
-            .child(
-                row()
-                    .child(group("Frame", "قاب", frames))
-                    .child(group("Color", "رنگ", colors))
-                    .child(group("Position", "موقعیت", align)),
+    }
+
+    pub(super) fn inspector(&self, side: bool, cx: &Context<Self>) -> Div {
+        let mut frames = self.segment();
+        for (id, tip, crop) in [
+            (
+                "fit.svg",
+                self.tr("Fit • Blurred background", "کامل با پس‌زمینهٔ محو"),
+                false,
+            ),
+            (
+                "fill.svg",
+                self.tr("Fill • Center crop", "برش از وسط"),
+                true,
+            ),
+        ] {
+            frames = frames.child(
+                self.tool(id, tip, self.style.crop == crop, cx)
+                    .checked(self.style.crop == crop)
+                    .icon(Icon::default().path(id))
+                    .on_click(cx.listener(move |s, _, _, cx| {
+                        s.style.crop = crop;
+                        s.preview(cx)
+                    })),
+            );
+        }
+        let mut swatches = self.segment();
+        for (id, tip, gold, color) in [
+            ("white", self.tr("White", "سفید"), false, 0xffffff),
+            ("gold", self.tr("Gold", "طلایی"), true, 0xffde45),
+        ] {
+            let active = self.style.yellow == gold;
+            swatches = swatches.child(
+                self.tool(id, tip, active, cx)
+                    .checked(active)
+                    .child(
+                        div()
+                            .size(px(16.))
+                            .rounded(px(4.))
+                            .bg(rgb(color))
+                            .when(self.busy, |v| v.opacity(0.42))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .when(active, |v| {
+                                v.child(
+                                    Icon::new(IconName::Check)
+                                        .text_color(rgb(0x101622))
+                                        .xsmall(),
+                                )
+                            }),
+                    )
+                    .on_click(cx.listener(move |s, _, _, cx| {
+                        s.style.yellow = gold;
+                        s.preview(cx)
+                    })),
+            );
+        }
+        let mut align = self.segment();
+        for (id, tip, y) in [
+            ("top.svg", self.tr("Top", "بالا"), 20),
+            ("middle.svg", self.tr("Middle", "وسط"), 50),
+            ("bottom.svg", self.tr("Bottom", "پایین"), 75),
+        ] {
+            align = align.child(
+                self.tool(id, tip, self.caption_position().1 == y, cx)
+                    .checked(self.caption_position().1 == y)
+                    .disabled(self.busy && self.draft.is_none())
+                    .icon(Icon::default().path(id))
+                    .on_click(cx.listener(move |s, _, _, cx| s.place(s.style.caption_x, y, cx))),
+            );
+        }
+        let group = |en, fa, controls: Div| {
+            v_flex()
+                .gap(px(4.))
+                .when(self.prefs.fa, |v| v.items_end())
+                .child(div().font_weight(FontWeight::MEDIUM).child(self.text(
+                    self.tr(en, fa),
+                    11.,
+                    colors().soft,
+                    150.,
+                )))
+                .child(controls)
+        };
+        let row = || {
+            h_flex()
+                .w_full()
+                .justify_between()
+                .when(self.prefs.fa, |v| v.flex_row_reverse())
+        };
+        let reset = self
+            .tool(
+                "reset-position",
+                self.tr(
+                    "Reset position for all captions",
+                    "بازنشانی موقعیت همهٔ زیرنویس‌ها",
+                ),
+                false,
+                cx,
             )
+            .disabled(self.busy && self.draft.is_none())
+            .icon(IconName::Undo2)
+            .on_click(cx.listener(|s, _, _, cx| s.place(50, 75, cx)));
+        let frame = group("Frame", "قاب", frames);
+        let color = group("Color", "رنگ", swatches);
+        let position = group("All captions", "همهٔ زیرنویس‌ها", align);
+        if side {
+            return v_flex()
+                .flex_none()
+                .w(px(164.))
+                .gap(px(10.))
+                .items_center()
+                .child(row().child(frame).child(color))
+                .child(row().items_end().child(position).child(reset))
+                .child(self.axis(true, cx))
+                .child(self.axis(false, cx));
+        }
+        v_flex()
+            .w_full()
+            .gap(px(6.))
+            .child(div().h_px().bg(rgb(colors().edge)).my(px(2.)))
+            .child(row().child(frame).child(color).child(position))
             .child(
                 row()
                     .child(self.axis(true, cx))
                     .child(self.axis(false, cx))
-                    .child(
-                        self.tool(
-                            "reset-position",
-                            self.tr("Reset position", "بازنشانی موقعیت"),
-                            false,
-                            cx,
-                        )
-                        .icon(IconName::Undo2)
-                        .on_click(cx.listener(|s, _, _, cx| s.place(50, 75, cx))),
-                    ),
+                    .child(reset),
             )
     }
 }
 
 #[::core::prelude::v1::test]
 fn drag_preserves_grab_offset_and_clamps_to_frame() {
-    let drag = Drag {
-        start: point(px(80.), px(160.)),
-        size: (225., 400.),
-        anchor: (50, 75),
-    };
+    let drag = Drag::new(point(px(80.), px(160.)), (225., 400.), (50, 75));
     assert_eq!(drag.at(drag.start), (50, 75));
     assert_eq!(drag.at(point(px(125.), px(60.))), (70, 50));
     assert_eq!(drag.at(point(px(-500.), px(700.))), (20, 85));
