@@ -124,7 +124,12 @@ impl Bridge {
         key.hash(&mut hash);
         let mut node = Node::new(role);
         node.set_author_id(key.to_string());
-        node.set_label(label);
+        // AccessKit derives the accessible name of a static label from its value.
+        if role == Role::Label {
+            node.set_value(label);
+        } else {
+            node.set_label(label);
+        }
         Accessible {
             controls: self.controls.clone(),
             id: NodeId(hash.finish()),

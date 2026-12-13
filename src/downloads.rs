@@ -335,21 +335,23 @@ impl Studio {
         let mut actions = h_flex().gap_2();
         if ready {
             if chosen {
+                let state = if TOOLS.contains(&id) {
+                    self.tr("Installed", "نصب شده")
+                } else {
+                    self.tr("Selected", "انتخاب شده")
+                };
+                // System tools and the built-in font have no action button to announce them.
                 actions = actions.child(
-                    h_flex()
-                        .gap_1()
-                        .text_color(rgb(colors().focus))
-                        .child(Icon::new(IconName::Check).small())
-                        .child(self.text(
-                            if TOOLS.contains(&id) {
-                                self.tr("Installed", "نصب شده")
-                            } else {
-                                self.tr("Selected", "انتخاب شده")
-                            },
-                            14.,
-                            colors().focus,
-                            115.,
-                        )),
+                    self.access.expose(
+                        SharedString::from(format!("state-{id}")),
+                        accesskit::Role::Label,
+                        &format!("{name} • {state} • {size}"),
+                        h_flex()
+                            .gap_1()
+                            .text_color(rgb(colors().focus))
+                            .child(Icon::new(IconName::Check).small())
+                            .child(self.text(state, 14., colors().focus, 115.)),
+                    ),
                 );
             } else {
                 actions = actions.child(

@@ -129,6 +129,16 @@ function Test-Studio([string]$Video, [switch]$Invalid) {
         } else {
             Invoke-Control 'Downloads'
             $null = Wait-Control 'Models'
+            if ($hasSystemTools) {
+                $tools = Wait-Control 'Tools'
+                $tools.GetCurrentPattern([TogglePattern]::Pattern).Toggle()
+                $label = Wait-Control 'FFmpeg • Installed • System'
+                if ($label.Current.ControlType -ne [ControlType]::Text) { throw 'Expected a read-only tool label' }
+                Invoke-Control 'فارسی'
+                $null = Wait-Control 'FFmpeg • نصب شده • سیستم'
+                Invoke-Control 'English'
+                $null = Wait-Control 'FFmpeg • Installed • System'
+            }
             Invoke-Control 'Back to editor'
             Invoke-Control 'فارسی'
             $null = Wait-Control 'باز کردن ویدیو'
@@ -141,10 +151,11 @@ function Test-Studio([string]$Video, [switch]$Invalid) {
     }
 }
 
+$hasSystemTools = (Get-Command ffprobe.exe -ErrorAction Ignore) -and (Get-Command ffmpeg.exe -ErrorAction Ignore)
 $profileDir = [IO.Directory]::CreateTempSubdirectory('motarjem-uia-')
 try {
     Test-Studio
-    if ((Get-Command ffprobe.exe -ErrorAction Ignore) -and (Get-Command ffmpeg.exe -ErrorAction Ignore)) {
+    if ($hasSystemTools) {
         $badClip = Join-Path $profileDir.FullName 'unreadable.mp4'
         Set-Content -LiteralPath $badClip -Value 'invalid media'
         Test-Studio $badClip -Invalid
