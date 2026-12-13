@@ -895,6 +895,26 @@ fn render_windows_studio() {
                             w.draw(cx).clear();
                         })
                         .unwrap();
+                    if tab == Tab::Fonts && fa && zoom == 150 {
+                        AnyWindowHandle::from(window)
+                            .update(cx, |_, w, cx| {
+                                let scroll = studio.read(cx).packs_scroll.clone();
+                                w.focus(&studio.read(cx).focus);
+                                assert_eq!(scroll.offset().y, px(0.));
+                                for _ in 0..20 {
+                                    w.focus_next();
+                                    w.draw(cx).clear();
+                                    if scroll.offset().y < px(0.) {
+                                        break;
+                                    }
+                                }
+                                assert!(
+                                    scroll.offset().y < px(0.),
+                                    "Tab left focus outside the font list"
+                                );
+                            })
+                            .unwrap();
+                    }
                     if tab == Tab::Fonts {
                         let labels = studio.read(cx).labels.borrow();
                         assert!(FONTS.iter().all(|font| labels.contains_key(&(
@@ -916,9 +936,35 @@ fn render_windows_studio() {
                         && bounds.right() <= viewport.width
                 );
                 assert_eq!(studio.read(cx).prefs.zoom as i16, zoom);
+                let regular = studio.read(cx).preview_size;
+                assert!(regular.height >= px(285.), "Preview too small at {zoom}%");
+                assert!((regular.width * (16. / 9.) - regular.height).abs() < px(1.));
+                assert!(
+                    studio
+                        .read(cx)
+                        .transcript_scroll
+                        .viewport_bounds()
+                        .size
+                        .height
+                        >= px(270.)
+                );
                 AnyWindowHandle::from(window)
                     .update(cx, |_, w, cx| {
                         studio.update(cx, |s, cx| {
+                            s.show_style = true;
+                            cx.notify();
+                        });
+                        w.refresh();
+                        w.draw(cx).clear();
+                        assert!(studio.read(cx).preview_size.height >= px(285.));
+                        studio.update(cx, |s, cx| s.toggle_preview(w, cx));
+                        w.refresh();
+                        w.draw(cx).clear();
+                        assert!(studio.read(cx).preview_size.height > regular.height);
+                        press("escape", w, cx);
+                        assert!(!studio.read(cx).expanded);
+                        studio.update(cx, |s, cx| {
+                            s.show_style = false;
                             s.video = None;
                             s.edit(0, w, cx);
                         });
@@ -935,6 +981,11 @@ fn render_windows_studio() {
                         });
                         w.draw(cx).clear();
                         assert!(studio.read(cx).has_unsaved_edits(cx));
+                        studio.update(cx, |s, cx| s.toggle_preview(w, cx));
+                        w.draw(cx).clear();
+                        press("escape", w, cx);
+                        w.draw(cx).clear();
+                        assert!(studio.read(cx).draft.is_some() && !studio.read(cx).expanded);
                         press("ctrl-z", w, cx);
                         assert!(!studio.read(cx).has_unsaved_edits(cx));
                         assert_eq!(input.read(cx).value(), "سلام دنیا");
@@ -969,13 +1020,56 @@ fn render_windows_studio() {
             }
             AnyWindowHandle::from(window)
                 .update(cx, |_, w, cx| {
+                    // A jump across unmeasured rows must expose the target without
+                    // rasterizing every preceding line. Keep the editor's own keys.
+                    studio.update(cx, |s, cx| {
+                        s.cues.extend((1..250).map(|i| {
+                            Cue {
+                                start: i * 1000,
+                                end: (i + 1) * 1000,
+                                text: "امروز می‌خواهیم دربارهٔ تهران صحبت کنیم."
+                                    .repeat((i % 3 + 1) as usize),
+                            }
+                        }));
+                        s.duration = 250_000;
+                        s.refresh_lines(cx);
+                        assert!(s.lines.is_empty());
+                        s.reveal_cue(180);
+                        cx.notify();
+                    });
+                    w.refresh();
+                    w.draw(cx).clear();
+                    assert!(studio.read(cx).lines.contains_key(&180));
+                    assert!(studio.read(cx).lines.len() < 25);
+                    studio.update(cx, |s, cx| {
+                        s.video = None;
+                        s.edit(180, w, cx);
+                    });
+                    w.draw(cx).clear();
+                    press("pagedown", w, cx);
+                    assert_eq!(studio.read(cx).position, 180_000);
+                    press("escape", w, cx);
+                    assert!(studio.read(cx).draft.is_none());
+                    w.draw(cx).clear();
+                    press("pagedown", w, cx);
+                    assert_eq!(studio.read(cx).position, 181_000);
+                    press("pageup", w, cx);
+                    assert_eq!(studio.read(cx).position, 180_000);
+                    studio.update(cx, |s, cx| {
+                        s.cues.truncate(1);
+                        s.position = 0;
+                        s.selected = Some(0);
+                        s.duration = 10_000;
+                        s.refresh_lines(cx);
+                    });
                     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
                     use windows_sys::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
                     // Post to the hidden test window so messages run after GPUI
                     // releases its app borrow. No global pointer movement.
                     studio.update(cx, |s, cx| {
-                        s.edited = true;
                         s.video = None;
+                        s.check_draft_placement(w, cx);
+                        s.edited = true;
                         s.style.caption_x = 50;
                         s.style.caption_y = 75;
                         s.prefs.caption_x = 50;

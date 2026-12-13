@@ -1,0 +1,147 @@
+#requires -Version 7.3
+# Run with pwsh after cargo build --release. Set MOTARJEM_SAMPLE to also check seeking.
+using namespace System.Windows.Automation
+param([string]$Executable = "$PSScriptRoot\..\target\release\motarjem.exe")
+
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+
+# Process.MainWindowHandle excludes hidden windows. Match the GPUI window by PID.
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class StudioWindow {
+    [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int t, bool repaint);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int msg, int key, int data);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+    [DllImport("user32.dll")]
+    static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    public static IntPtr Find(int id) {
+        IntPtr h = IntPtr.Zero;
+        while ((h = FindWindowEx(IntPtr.Zero, h, "Zed::Window", null)) != IntPtr.Zero) {
+            GetWindowThreadProcessId(h, out uint pid);
+            if (pid == id) return h;
+        }
+        return IntPtr.Zero;
+    }
+}
+'@
+
+function Wait-Control([string]$Name) {
+    $deadline = [DateTime]::UtcNow.AddSeconds(12)
+    $condition = [PropertyCondition]::new([AutomationElement]::NameProperty, $Name)
+    do {
+        if ($app.HasExited) { throw "Motarjem exited with $($app.ExitCode)" }
+        $window = [AutomationElement]::FromHandle($h)
+        $item = $window.FindFirst([TreeScope]::Descendants, $condition)
+        if ($item -and $item.Current.IsEnabled) { return $item }
+        Start-Sleep -Milliseconds 100
+    } while ([DateTime]::UtcNow -lt $deadline)
+    throw "Missing or disabled UI Automation control '$Name' on window $h"
+}
+
+function Invoke-Control([string]$Name) {
+    $item = Wait-Control $Name
+    $item.GetCurrentPattern([InvokePattern]::Pattern).Invoke()
+}
+
+function Wait-Focus([AutomationElement]$Item) {
+    $deadline = [DateTime]::UtcNow.AddSeconds(5)
+    while (!$Item.Current.HasKeyboardFocus) {
+        if ([DateTime]::UtcNow -ge $deadline) { throw "Focus missing on $($Item.Current.Name)" }
+        Start-Sleep -Milliseconds 50
+    }
+}
+
+function Wait-Position([double]$Target) {
+    $deadline = [DateTime]::UtcNow.AddSeconds(5)
+    while ([Math]::Abs($range.Current.Value - $Target) -gt 0.01) {
+        if ([DateTime]::UtcNow -ge $deadline) { throw "Seeking to $Target failed" }
+        Start-Sleep -Milliseconds 100
+    }
+}
+
+function Test-Studio([string]$Video, [switch]$Invalid) {
+    $start = [Diagnostics.ProcessStartInfo]::new((Resolve-Path -LiteralPath $Executable).Path)
+    $start.UseShellExecute = $false
+    $start.WindowStyle = 'Hidden'
+    $start.Environment['LOCALAPPDATA'] = $profileDir.FullName
+    if ($Video) { $start.ArgumentList.Add((Resolve-Path -LiteralPath $Video).Path) }
+    $app = [Diagnostics.Process]::Start($start)
+    try {
+        # GPUI only repaints visible windows. Keep the test offscreen without activating it.
+        $deadline = [DateTime]::UtcNow.AddSeconds(12)
+        do {
+            if ($app.HasExited -or [DateTime]::UtcNow -ge $deadline) { throw 'No GPUI window' }
+            Start-Sleep -Milliseconds 100
+            $h = [StudioWindow]::Find($app.Id)
+        } while ($h -eq [IntPtr]::Zero)
+        $null = [StudioWindow]::MoveWindow($h, -30000, 0, 1100, 780, $false)
+        $null = [StudioWindow]::ShowWindow($h, 4)
+        $open = Wait-Control 'Open video'
+        $null = $open.GetCurrentPattern([InvokePattern]::Pattern)
+        if ($Invalid) {
+            $null = Wait-Control 'Choose another video'
+            $null = Wait-Control 'Details'
+            Invoke-Control 'فارسی'
+            $null = Wait-Control 'انتخاب ویدیوی دیگر'
+            $null = Wait-Control 'جزئیات'
+            Invoke-Control 'English'
+            $null = Wait-Control 'Details'
+        } elseif ($Video) {
+            $slider = Wait-Control 'Playback position'
+            $range = $slider.GetCurrentPattern([RangeValuePattern]::Pattern)
+            $target = $range.Current.Maximum / 2
+            if ($target -le 0) { throw 'The seek range is empty' }
+            # Focus through UIA, then verify that real Tab presses move the same focus.
+            $open.SetFocus()
+            Wait-Focus $open
+            foreach ($name in 'فارسی', 'Downloads', 'Playback position') {
+                $next = Wait-Control $name
+                # Tab scan code 0x0F, including the previous state and release bits on keyup.
+                $null = [StudioWindow]::PostMessage($h, 256, 9, 0x000F0001)
+                $null = [StudioWindow]::PostMessage($h, 257, 9, 0xC00F0001)
+                Wait-Focus $next
+            }
+            $range.SetValue($target)
+            Wait-Position $target
+            # Send Home, Right and End to this window only.
+            foreach ($key in 36, 39, 35) {
+                $null = [StudioWindow]::PostMessage($h, 256, $key, 1)
+                $null = [StudioWindow]::PostMessage($h, 257, $key, -1073741823)
+                $maximum = $range.Current.Maximum
+                Wait-Position (@{36 = 0; 39 = [Math]::Min(1.0, $maximum); 35 = $maximum}[$key])
+            }
+        } else {
+            Invoke-Control 'Downloads'
+            $null = Wait-Control 'Models'
+            Invoke-Control 'Back to editor'
+            Invoke-Control 'فارسی'
+            $null = Wait-Control 'باز کردن ویدیو'
+            Invoke-Control 'English'
+            $null = Wait-Control 'Open video'
+        }
+    } finally {
+        if (!$app.HasExited) { $app.Kill(); $app.WaitForExit() }
+        $app.Dispose()
+    }
+}
+
+$profileDir = [IO.Directory]::CreateTempSubdirectory('motarjem-uia-')
+try {
+    Test-Studio
+    if ((Get-Command ffprobe.exe -ErrorAction Ignore) -and (Get-Command ffmpeg.exe -ErrorAction Ignore)) {
+        $badClip = Join-Path $profileDir.FullName 'unreadable.mp4'
+        Set-Content -LiteralPath $badClip -Value 'invalid media'
+        Test-Studio $badClip -Invalid
+    }
+    if ($env:MOTARJEM_SAMPLE) { Test-Studio $env:MOTARJEM_SAMPLE }
+    Write-Output 'Windows UI Automation checks passed.'
+} finally {
+    if ($profileDir.Parent.FullName -eq [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetTempPath()) -and
+        $profileDir.Name.StartsWith('motarjem-uia-')) {
+        Remove-Item -LiteralPath $profileDir.FullName -Recurse -Force
+    }
+}

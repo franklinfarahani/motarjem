@@ -637,3 +637,69 @@ fn drag_preserves_grab_offset_and_clamps_to_frame() {
     assert_eq!(drag.at(point(px(-500.), px(700.))), (20, 85));
     assert_eq!(drag.at(point(px(700.), px(-500.))), (80, 15));
 }
+
+#[cfg(test)]
+impl Studio {
+    // Run inside the native GPUI test, which owns a temporary preferences folder.
+    pub(super) fn check_draft_placement(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let start = point(px(50.), px(75.));
+        let end = point(px(65.), px(50.));
+        self.place(50, 75, cx);
+        self.persist();
+        self.edit(0, w, cx);
+        self.drag = Some(Drag::new(start, (100., 100.), (50, 75)));
+        self.end_drag(end, cx);
+        assert_eq!(self.caption_position(), (65, 50));
+        assert!(self.has_unsaved_edits(cx));
+        self.persist(); // An unrelated preference write must not save the draft.
+        let saved = self.db.load();
+        assert_eq!((saved.caption_x, saved.caption_y), (50, 75));
+
+        // Interrupt a second drag. Its late release cannot replace the first one.
+        self.drag = Some(Drag::new(end, (100., 100.), (65, 50)));
+        self.drag_move(
+            &MouseMoveEvent {
+                position: start,
+                pressed_button: Some(MouseButton::Left),
+                ..Default::default()
+            },
+            cx,
+        );
+        assert_eq!(self.caption_position(), (50, 75));
+        self.drag_move(&MouseMoveEvent::default(), cx);
+        self.end_drag(start, cx);
+        assert_eq!(self.caption_position(), (65, 50));
+        self.finish_edit(false, cx);
+        assert_eq!(self.caption_position(), (50, 75));
+        assert!(!self.has_unsaved_edits(cx));
+
+        self.edit(0, w, cx);
+        self.place(40, 20, cx);
+        self.finish_edit(true, cx);
+        let saved = self.db.load();
+        assert_eq!((saved.caption_x, saved.caption_y), (40, 20));
+        assert!(!self.has_unsaved_edits(cx));
+
+        self.edit(0, w, cx);
+        self.place(60, 50, cx);
+        let input = self.draft.as_ref().unwrap().1.clone();
+        input.update(cx, |field, cx| {
+            field.replace_text_in_range(Some(0..9), "سلام 123 🌍", w, cx);
+        });
+        let db = self.db.clone();
+        self.db = Library(db.0.join("preferences.json")); // A file cannot be a directory.
+        self.finish_edit(true, cx);
+        assert!(self.error && self.busy && self.draft.is_some());
+        assert_eq!(self.cues[0].text, "سلام دنیا");
+        assert_eq!(self.caption_position(), (60, 50));
+        assert_eq!(input.read(cx).value(), "سلام ۱۲۳ 🌍");
+        self.db = db;
+        self.finish_edit(true, cx);
+        assert_eq!(self.cues[0].text, "سلام ۱۲۳ 🌍");
+        assert!(self.edited && !self.error);
+        let saved = self.db.load();
+        assert_eq!((saved.caption_x, saved.caption_y), (60, 50));
+        self.cues[0].text = "سلام دنیا".into();
+        self.refresh_line(0, cx);
+    }
+}
