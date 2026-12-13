@@ -592,6 +592,7 @@ impl Studio {
         cached.used = true;
         let (line, h) = (cached.image.clone(), cached.height);
         let active = self.selected == Some(i);
+        let (outline, stroke) = colors().cue_border(active);
         let time = cue.start;
         div()
             .pb(px(8.))
@@ -602,16 +603,13 @@ impl Studio {
                     .id(("cue", i))
                     .track_focus(&self.row_focus[i])
                     .flex_none()
-                    .px(px(12.))
-                    .py(px(8.))
+                    // Keep row measurements stable as playback moves the thicker outline.
+                    .px(px(13. - stroke))
+                    .py(px(9. - stroke))
                     .rounded_lg()
                     .gap(px(2.))
-                    .border_1()
-                    .border_color(rgb(if active {
-                        colors().text(0x9483e2)
-                    } else {
-                        colors().edge
-                    }))
+                    .border(px(stroke))
+                    .border_color(rgb(outline))
                     .bg(rgb(if active {
                         colors().surface(0x292942)
                     } else {

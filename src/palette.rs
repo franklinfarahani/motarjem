@@ -72,6 +72,15 @@ impl Palette {
         if self.contrast { self.ink } else { dark }
     }
 
+    // Contrast themes can map both cue borders to the same system ink.
+    pub fn cue_border(self, active: bool) -> (u32, f32) {
+        match (active, self.contrast) {
+            (true, true) => (self.ink, 3.),
+            (true, false) => (0x9483e2, 1.),
+            (false, _) => (self.edge, 1.),
+        }
+    }
+
     fn read() -> Self {
         let size = std::mem::size_of::<HIGHCONTRASTW>() as u32;
         let mut settings = HIGHCONTRASTW {
@@ -198,6 +207,17 @@ mod tests {
             }
         };
         0.2126 * linear(16) + 0.7152 * linear(8) + 0.0722 * linear(0)
+    }
+
+    #[::core::prelude::v1::test]
+    fn active_cue_stays_distinct_even_with_monochrome_system_colors() {
+        for (paper, ink) in [(0xffffff, 0), (0, 0xffffff)] {
+            let p = Palette::system(paper, ink, ink, paper);
+            let (color, weight) = p.cue_border(true);
+            assert_eq!(color, ink);
+            assert!(weight > p.cue_border(false).1);
+        }
+        assert_ne!(DARK.cue_border(true), DARK.cue_border(false));
     }
 
     #[::core::prelude::v1::test]
