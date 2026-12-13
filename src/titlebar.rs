@@ -47,6 +47,27 @@ fn area(x: i32, y: i32, width: i32, layout: usize) -> u32 {
     }
 }
 
+unsafe fn area_at(hwnd: HWND, lp: isize, screen_coords: bool, layout: usize) -> Option<u32> {
+    let mut p = POINT {
+        x: lp as i16 as i32,
+        y: (lp >> 16) as i16 as i32,
+    };
+    let mut rect = RECT {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
+    unsafe {
+        if (screen_coords && ScreenToClient(hwnd, &mut p) == 0)
+            || GetClientRect(hwnd, &mut rect) == 0
+        {
+            return None;
+        }
+    }
+    Some(area(p.x, p.y, rect.right, layout))
+}
+
 const PRESSED: windows_sys::core::PCWSTR = windows_sys::core::w!("Motarjem.CaptionButton");
 
 fn command(button: u32, maximized: bool) -> u32 {
@@ -67,21 +88,27 @@ unsafe extern "system" fn hit_test(
     _: usize,
     layout: usize,
 ) -> isize {
-    // GPUI can consume a non-client mouse event before its window-control
-    // handler runs. Own the whole click, including release outside the button.
-    // Store the hit code (never a pointer) on the individual HWND.
+    // The controls are drawn in the client area. A press can arrive with
+    // either a non-client hit code or ordinary client coordinates.
     unsafe {
         match msg {
-            WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK
-                if layout != 0
-                    && matches!(wp as u32, HTMINBUTTON | HTMAXBUTTON | HTCLOSE)
-                    && SetPropW(hwnd, PRESSED, wp as _) != 0 =>
+            WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK | WM_LBUTTONDOWN | WM_LBUTTONDBLCLK
+                if layout != 0 =>
             {
-                SetCapture(hwnd);
-                if GetCapture() == hwnd {
-                    return 0;
+                let hit = if matches!(msg, WM_LBUTTONDOWN | WM_LBUTTONDBLCLK) {
+                    area_at(hwnd, lp, false, layout).unwrap_or(HTCLIENT)
+                } else {
+                    wp as u32
+                };
+                if matches!(hit, HTMINBUTTON | HTMAXBUTTON | HTCLOSE)
+                    && SetPropW(hwnd, PRESSED, hit as usize as _) != 0
+                {
+                    SetCapture(hwnd);
+                    if GetCapture() == hwnd {
+                        return 0;
+                    }
+                    RemovePropW(hwnd, PRESSED);
                 }
-                RemovePropW(hwnd, PRESSED);
             }
             WM_CAPTURECHANGED | WM_CANCELMODE | WM_NCDESTROY => {
                 RemovePropW(hwnd, PRESSED);
@@ -92,22 +119,7 @@ unsafe extern "system" fn hit_test(
                     if GetCapture() == hwnd {
                         ReleaseCapture();
                     }
-                    let mut p = POINT {
-                        x: lp as i16 as i32,
-                        y: (lp >> 16) as i16 as i32,
-                    };
-                    if msg == WM_NCLBUTTONUP && ScreenToClient(hwnd, &mut p) == 0 {
-                        return 0;
-                    }
-                    let mut rect = RECT {
-                        left: 0,
-                        top: 0,
-                        right: 0,
-                        bottom: 0,
-                    };
-                    if GetClientRect(hwnd, &mut rect) != 0
-                        && area(p.x, p.y, rect.right, layout) == pressed
-                    {
+                    if area_at(hwnd, lp, msg == WM_NCLBUTTONUP, layout) == Some(pressed) {
                         // Queue the standard command so WM_CLOSE still runs
                         // the app's unsaved-caption confirmation.
                         PostMessageW(
@@ -139,22 +151,7 @@ unsafe extern "system" fn hit_test(
     {
         return hit;
     }
-    let mut point = POINT {
-        x: lp as i16 as i32,
-        y: (lp >> 16) as i16 as i32,
-    };
-    let mut rect = RECT {
-        left: 0,
-        top: 0,
-        right: 0,
-        bottom: 0,
-    };
-    unsafe {
-        if ScreenToClient(hwnd, &mut point) == 0 || GetClientRect(hwnd, &mut rect) == 0 {
-            return hit;
-        }
-    }
-    area(point.x, point.y, rect.right, layout) as isize
+    unsafe { area_at(hwnd, lp, true, layout) }.map_or(hit, |code| code as isize)
 }
 
 #[test]
@@ -237,6 +234,23 @@ fn windows_routes_drag_and_double_click_to_system_commands() {
             bottom: 0,
         };
         assert_ne!(GetClientRect(hwnd, &mut rect), 0);
+        let client_point = |offset: i32| (22 << 16) | (rect.right - offset) as isize;
+        // Client clicks carry a mouse-key mask, not a non-client hit code.
+        for (down, start, end, expected) in [
+            (WM_LBUTTONDOWN, 85, 85, SC_MINIMIZE),
+            (WM_LBUTTONDOWN, 51, 51, SC_MAXIMIZE),
+            (WM_LBUTTONDOWN, 17, 17, SC_CLOSE),
+            (WM_LBUTTONDBLCLK, 51, 51, SC_MAXIMIZE),
+            (WM_LBUTTONDOWN, 17, 51, 0),
+            (WM_LBUTTONDOWN, 140, 17, 0),
+        ] {
+            SendMessageW(hwnd, down, 1, client_point(start));
+            SendMessageW(hwnd, WM_LBUTTONUP, 0, client_point(end));
+            let mut event: MSG = std::mem::zeroed();
+            let found = PeekMessageW(&mut event, hwnd, WM_SYSCOMMAND, WM_SYSCOMMAND, PM_REMOVE);
+            assert_eq!(found != 0, expected != 0, "client click {start} -> {end}");
+            assert_eq!(event.wParam as u32, expected);
+        }
         for (hit, offset, expected) in [
             (HTMINBUTTON, 85, SC_MINIMIZE),
             (HTMAXBUTTON, 51, SC_MAXIMIZE),
