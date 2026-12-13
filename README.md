@@ -25,21 +25,44 @@ Keep the portable app in a writable folder. Updates replace the executable and l
 
 ## Local models
 
+Choose the spoken language first. Pick **Lightweight**, **Balanced**, or **High quality** to see the model names and the remaining download size. The buttons change your selection immediately. Downloads start when you choose **Download & generate**. To mix models, open **Downloads** and choose **Models**. Existing preferences carry over.
+
+| Spoken language | Lightweight | Balanced | High quality |
+| --- | --- | --- | --- |
+| English | Tiny.en + Argos | Base.en + Marian | Small.en + MADLAD |
+| Farsi | Vosk Persian Small | Taraneh Base | Whisper Turbo Persian |
+| Auto-detect | Tiny + Argos | Base + M2M100 | Small + MADLAD |
+
+English uses the general choices until you select a separate English model or translator. Selecting an English-only or Farsi-only model in Downloads also selects that spoken language. Auto-detect always starts with a multilingual speech model. Turn off **Persian specialist** to use that model for Farsi too.
+
+Sizes below cover each model download. When Taraneh or HPLT needs the caption tool, Downloads includes the tool in the total. Both models convert to INT8 on this PC during installation. For an offline import, install CTranslate2 from **Tools** first and choose the folder with the original model files. Vosk needs both the [model archive](https://alphacephei.com/vosk/models/vosk-model-small-fa-0.42.zip) and the [Windows x64 wheel](https://pypi.org/project/vosk/0.3.45/#files) in one folder.
+
 | Choice | Download | When to use it |
 | --- | ---: | --- |
+| [Whisper Tiny](https://huggingface.co/Systran/faster-whisper-tiny) | 78 MB | Smallest multilingual model |
 | [Whisper Small](https://huggingface.co/Systran/faster-whisper-small) | 486 MB | Recommended general speech model and language detector |
 | [Whisper Base](https://huggingface.co/Systran/faster-whisper-base) | 148 MB | Faster general speech model for smaller PCs |
+| [Whisper Tiny.en](https://huggingface.co/Systran/faster-whisper-tiny.en) | 78 MB | Clear English speech on older PCs |
+| [Whisper Base.en](https://huggingface.co/Systran/faster-whisper-base.en) | 148 MB | Everyday English narration |
+| [Whisper Small.en](https://huggingface.co/Systran/faster-whisper-small.en) | 486 MB | High quality preset for English narration |
+| [Vosk Persian Small 0.42](https://alphacephei.com/vosk/models) | 67 MB | Farsi speech without automatic punctuation. Includes the Vosk runtime |
+| [Taraneh Base](https://huggingface.co/areffarhadi/Taraneh-WBase) | 292 MB | Smaller Whisper model for Farsi. Check the words at the ends of clips |
 | [Whisper Turbo Persian](https://huggingface.co/MohammadBeigi/faster-whisper-large-v3-turbo-persian-int8) | 819 MB | Recommended for spoken Farsi. The Persian specialist switch lets you use the general model instead |
+| [Marian EN → FA](https://huggingface.co/omid1989ahmadi/marian-en-fa) | 120 MB | Conversational subtitles through English |
+| [HPLT + OPUS](https://huggingface.co/HPLT/translate-en-fa-v2.0-hplt_opus) | 309 MB | General text through English |
+| [M2M100 418M](https://huggingface.co/mydubber-org/m2m100-418M-ct2-int8) | 496 MB | Direct translation for supported languages. Other languages go through English |
 | [MADLAD-400 3B INT8](https://huggingface.co/Nextcloud-AI/madlad400-3b-mt-ct2-int8) | 2.96 GB | Recommended for translation quality. Translates the detected language directly into Farsi |
 | [Argos English to Persian 1.5](https://github.com/argosopentech/argospm-index) | 124 MB | Lower memory use. Other languages go through English |
 
 Auto-detect prepares the general speech model and translator. When it detects Farsi it skips translation and uses the specialist if enabled and installed. The English and Farsi selections force the spoken language. Review translations and names before publishing. The app translates longer phrases for context, so timings for individual lines within a translated phrase are approximate. Mixed languages, background music and unclear speech can reduce accuracy. The player uses the first audio track and a reduced-resolution 24 fps preview. It does not edit timecodes, trim clips, import SRTs or save projects.
 
-The inference tool downloads about 108 MB, including embedded CPython 3.12, faster-whisper 1.2.1 and CTranslate2 4.9.3. Models run locally on the CPU with INT8 computation and up to six inference threads. A separate worker exits after each generation. The app reuses FFmpeg and FFprobe on PATH when available. Otherwise download the Windows [FFmpeg essentials build](https://www.gyan.dev/ffmpeg/builds/) from Tools. FFmpeg must support libass and libx264.
+The caption tool downloads about 108 MB, including embedded CPython 3.12, faster-whisper 1.2.1, CTranslate2 4.9.3, and ONNX Runtime 1.32.0. Models run locally on the CPU. Whisper and the translators use INT8 computation. A separate worker exits after each generation. The app reuses FFmpeg and FFprobe on PATH when available. Otherwise download the Windows [FFmpeg essentials build](https://www.gyan.dev/ffmpeg/builds/) from Tools. FFmpeg must support libass and libx264.
 
 The app downloads only requested packages and dependencies. Downloads use Windows curl, with SHA-256 and size checks against embedded manifests. No media or transcript is sent to a service. After setup the selected workflow works offline. Files and preferences live under `%LOCALAPPDATA%\Motarjem\v2`. Remove downloaded items from their tab. **Import folder** copies and verifies matching model files from a folder. For Argos, use **Import file** and choose the `.argosmodel` or `.zip` archive. For an old full bundle, use its models folder for Whisper Small and its models/persian folder for the specialist.
 
 ## Fonts and credits
+
+The English and multilingual Whisper weights come from OpenAI via SYSTRAN. Taraneh Base is Aref Farhadipour's adaptation of Whisper Base. Both use the [Whisper MIT license](https://github.com/openai/whisper/blob/main/LICENSE). Vosk Persian Small 0.42 and the Vosk runtime use Apache 2.0. The HPLT project provides the English to Persian model under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Motarjem quantizes Taraneh and HPLT locally. The Marian ONNX export comes from [omid1989ahmadi](https://huggingface.co/omid1989ahmadi/marian-en-fa). MyDubber provides the INT8 conversion of [Meta's M2M100](https://huggingface.co/facebook/m2m100_418M).
 
 [Inter](https://github.com/rsms/inter) ships with the English interface under the SIL Open Font License. Noto Sans Arabic is the default caption font. Download any of the other 55 families individually from the [Google Fonts](https://github.com/google/fonts) catalog. Every row shows «سلام دنیا» in that font, even offline and before installation. The app loads these small previews when you open the Fonts tab. Alkalami and Ruwudu use Noto for words containing چ. FFmpeg uses a single outline color, so color and decorative variants can look alike. The transcript and Farsi interface retain Noto for readability.
 
@@ -74,6 +97,8 @@ The Windows workflow uses GitHub Actions and publishes releases with the same vi
 4. For each later release, increment the version and push its tag. Leave the release assets named `update.json` and `Motarjem.exe`. The app checks the signature and downloads the versioned executable over HTTPS. This signature covers the update mechanism and is separate from Windows Authenticode.
 
 ### Test fixtures
+
+Run `cargo test --release --test catalog expanded_catalog -- --ignored --nocapture` to exercise the added models. It uses `target/sample.mp4` for English and `target/مثال فارسی.mp4` for Farsi. It imports original files from `target/catalog-check/<model ID>` when present and downloads missing packages into the test library otherwise. Run `tools/runtime/python.exe -B tests/test_translators.py -v` for the translator checks. The real translation tests use the Marian and M2M100 fixture folders under `target/catalog-check`.
 
 The three JSON manifests in assets pin fonts, model downloads and Windows CPython wheels. requirements.txt records the locked inference dependencies behind the wheel manifest. Large assets, test downloads and builds are excluded from Git.
 

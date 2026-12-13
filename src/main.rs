@@ -21,7 +21,8 @@ use gpui_component::{
     v_flex,
 };
 use motarjem::{
-    library::{FONTS, Library, MODELS, NOTO, Progress, Settings, TOOLS, amount, size_of},
+    catalog::{self, MODELS, Role},
+    library::{FONTS, Library, NOTO, Progress, Settings, TOOLS, amount, needs_conversion, size_of},
     media::{self, Cue, Style, clock},
     player,
 };
@@ -533,8 +534,8 @@ impl Studio {
                         if info.has_audio {
                             s.source = Source::WithAudio;
                             s.status(Status(
-                                "Choose the language you hear in the video.",
-                                "زبان گفتار ویدیو را انتخاب کنید.",
+                                "Choose the spoken language and caption quality.",
+                                "زبان گفتار و کیفیت زیرنویس را انتخاب کنید.",
                             ));
                         } else {
                             s.source = Source::VideoOnly;

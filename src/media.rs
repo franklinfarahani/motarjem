@@ -161,6 +161,10 @@ pub fn generate(db: &Library, source: &Path, language: &str, prefs: &Settings) -
     let dir = TempDir::new()?;
     let worker = dir.path().join("inference.py");
     fs::write(&worker, WORKER)?;
+    fs::write(
+        dir.path().join("translators.py"),
+        include_str!("translators.py"),
+    )?;
     let result = checked(
         Command::new(python)
             .args(["-B", "-X", "utf8"])
@@ -168,13 +172,15 @@ pub fn generate(db: &Library, source: &Path, language: &str, prefs: &Settings) -
             .arg(&db.0)
             .arg(source)
             .arg(language)
-            .arg(&prefs.speech)
-            .arg(&prefs.translation)
-            .arg(if prefs.specialist && db.ready("persian") {
-                "yes"
-            } else {
-                "no"
-            }),
+            .arg(prefs.speech_for(language))
+            .arg(prefs.translator_for(language))
+            .arg(
+                if language == "auto" && prefs.specialist && db.ready(&prefs.persian) {
+                    &prefs.persian
+                } else {
+                    ""
+                },
+            ),
     )?;
     let mut cues: Vec<Cue> = serde_json::from_slice(&result.stdout)?;
     for c in &mut cues {

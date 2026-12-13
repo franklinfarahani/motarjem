@@ -112,5 +112,208 @@
       "sha": "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd",
       "size": 119467219
     }
+  ],
+  "tiny": [
+    {
+      "url": "https://huggingface.co/Systran/faster-whisper-tiny/resolve/d90ca5fe260221311c53c58e660288d3deb8d356/config.json",
+      "sha": "a73a28cdfe1c43ccc7202fa333d1f89c202477271407ae9a7f19afa52039cac8",
+      "size": 2249
+    },
+    {
+      "url": "https://huggingface.co/Systran/faster-whisper-tiny/resolve/d90ca5fe260221311c53c58e660288d3deb8d356/model.bin",
+      "sha": "dcb76c6586fc06cbdac6dd21f14cfd129cc4cdd9dce19bf4ffa62e59cbe6e6d1",
+      "size": 75538270
+    },
+    {
+      "url": "https://huggingface.co/Systran/faster-whisper-tiny/resolve/d90ca5fe260221311c53c58e660288d3deb8d356/tokenizer.json",
+      "sha": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab",
+      "size": 2203239
+    },
+    {
+      "url": "https://huggingface.co/Systran/faster-whisper-tiny/resolve/d90ca5fe260221311c53c58e660288d3deb8d356/vocabulary.txt",
+      "sha": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913",
+      "size": 459861
+    }
+  ],
+  "tiny.en": [
+    {
+      "url": "https://huggingface.co/Systran/faster-whisper-tiny.en/resolve/0d3d19a32d3338f10357c0889762bd8d64bbdeba/config.json",
+      "sha": "14b1b421a90349bc551b881461426b561a874049cb9e4c4864f2ca384f6a7cc5",
+      "size": 2317
+    },
+    {
+      "url": "https://huggingface.co/Systran/faster-whisper-tiny.en/resolve/0d3d19a32d3338f10357c0889762bd8d64bbdeba/model.bin",
+      "sha": "1a5afae06a4db91c975c9a9d78be5cc110ee4ea022ad57d55492e4550e936b2a",
+      "size": 75537502
+    },
+    {
+      "url": "https://huggingface.co/Systran/faster-whisper-tiny.en/resolve/0d3d19a32d3338f10357c0889762bd8d64bbdeba/tokenizer.json",
+      "sha": "929c5252409436dce1b38a75d1abbcb5e132d170d8e324e4e04ed915fa2d22df",
+      "size": 2128466
+    },
+    {
+      "url": "https://huggingface.co/Systran/faster-whisper-tiny.en/resolve/0d3d19a32d3338f10357c0889762bd8d64bbdeba/vocabulary.txt",
+      "sha": "ff77588746d3a2595d32ab5b69ffd7b95ce2441ac57533cb66fc3eb575a115cf",
+      "size": 422309
+    }
+  ],
+  "base.en": [
+    {
+      "url": "https://huggingface.co/Systran/faster-whisper-base.en/resolve/3d3d5dee26484f91867d81cb899cfcf72b96be6c/config.json",
+      "sha": "f3bc3821e9fc76a27bae538e11ae5b677dcdd352b4600429ce7951d398569aeb",
+      "size": 2227
+    },
+    {
+      "url": "https://huggingface.co/Systran/faster-whisper-base.en/resolve/3d3d5dee26484f91867d81cb899cfcf72b96be6c/model.bin",
+      "sha": "2a166925539a16005f14ff328359f9b9adb9dc4fb631bb3b227526862e93e2ef",
+      "size": 145216508
+    },
+    {
+      "url": "https://huggingface.co/Systran/faster-whisper-base.en/resolve/3d3d5dee26484f91867d81cb899cfcf72b96be6c/tokenizer.json",
+      "sha": "929c5252409436dce1b38a75d1abbcb5e132d170d8e324e4e04ed915fa2d22df",
+      "size": 2128466
+    },
+    {
+      "url": "https://huggingface.co/Systran/faster-whisper-base.en/resolve/3d3d5dee26484f91867d81cb899cfcf72b96be6c/vocabulary.txt",
+      "sha": "ff77588746d3a2595d32ab5b69ffd7b95ce2441ac57533cb66fc3eb575a115cf",
+      "size": 422309
+    }
+  ],
+  "small.en": [
+    {
+      "url": "https://huggingface.co/Systran/faster-whisper-small.en/resolve/d1d751a5f8271d482d14ca55d9e2deeebbae577f/config.json",
+      "sha": "666a9605530ac1f61fa8177f3702b4dacec9966749e42610839fcc32661d5fae",
+      "size": 2657
+    },
+    {
+      "url": "https://huggingface.co/Systran/faster-whisper-small.en/resolve/d1d751a5f8271d482d14ca55d9e2deeebbae577f/model.bin",
+      "sha": "62b2a45b05ee59acb4a5341b33ee35e041395d378d418a18acfe4c9e768ee37a",
+      "size": 483545366
+    },
+    {
+      "url": "https://huggingface.co/Systran/faster-whisper-small.en/resolve/d1d751a5f8271d482d14ca55d9e2deeebbae577f/tokenizer.json",
+      "sha": "929c5252409436dce1b38a75d1abbcb5e132d170d8e324e4e04ed915fa2d22df",
+      "size": 2128466
+    },
+    {
+      "url": "https://huggingface.co/Systran/faster-whisper-small.en/resolve/d1d751a5f8271d482d14ca55d9e2deeebbae577f/vocabulary.txt",
+      "sha": "ff77588746d3a2595d32ab5b69ffd7b95ce2441ac57533cb66fc3eb575a115cf",
+      "size": 422309
+    }
+  ],
+  "vosk": [
+    {
+      "url": "https://alphacephei.com/vosk/models/vosk-model-small-fa-0.42.zip",
+      "sha": "977cb5faa538f3a835ccfd35f5f6d8284b5c450b89c700b9bd4736b66536ad46",
+      "size": 53431220
+    },
+    {
+      "url": "https://files.pythonhosted.org/packages/c0/4c/deb0861f7da9696f8a255f1731bb73e9412cca29c4b3888a3fcb2a930a59/vosk-0.3.45-py3-none-win_amd64.whl",
+      "sha": "6994ddc68556c7e5730c3b6f6bad13320e3519b13ce3ed2aa25a86724e7c10ac",
+      "size": 13997596
+    }
+  ],
+  "hplt": [
+    {
+      "url": "https://huggingface.co/HPLT/translate-en-fa-v2.0-hplt_opus/resolve/c62fffa55865b86d8319bd0d57ff16ae1dfbe91d/model.en-fa.spm",
+      "sha": "6d78f35a5f9b264622ccce3b8fa7404b990120eab239df04d9efd300395af392",
+      "size": 1448663
+    },
+    {
+      "url": "https://huggingface.co/HPLT/translate-en-fa-v2.0-hplt_opus/resolve/c62fffa55865b86d8319bd0d57ff16ae1dfbe91d/model.npz.best-chrf.npz",
+      "sha": "85c56139ab656c6e81fcc000b206899168195f3a28a677507fdda81018a6a90c",
+      "size": 307935566
+    }
+  ],
+  "taraneh": [
+    {
+      "url": "https://huggingface.co/areffarhadi/Taraneh-WBase/resolve/8fdba9ee5b7cd82537f7c86dc86cdf3cdfaaeef2/generation_config.json",
+      "sha": "4d7ffda4e9de43197eaea007025125b9d9aed51e6f8516646b81b1e2cb70bdde",
+      "size": 3802
+    },
+    {
+      "url": "https://huggingface.co/areffarhadi/Taraneh-WBase/resolve/8fdba9ee5b7cd82537f7c86dc86cdf3cdfaaeef2/preprocessor_config.json",
+      "sha": "a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d",
+      "size": 339
+    },
+    {
+      "url": "https://huggingface.co/areffarhadi/Taraneh-WBase/resolve/8fdba9ee5b7cd82537f7c86dc86cdf3cdfaaeef2/vocab.json",
+      "sha": "50d6a919f0a0601d56a04eb583c780d18553aa388254ba3158eb6a00f13e2c1a",
+      "size": 1036584
+    },
+    {
+      "url": "https://huggingface.co/areffarhadi/Taraneh-WBase/resolve/8fdba9ee5b7cd82537f7c86dc86cdf3cdfaaeef2/merges.txt",
+      "sha": "2df2990a395e35e8dfbc7511e08c12d56018d8d04691e0133e5d63b21e154dc6",
+      "size": 493869
+    },
+    {
+      "url": "https://huggingface.co/areffarhadi/Taraneh-WBase/resolve/8fdba9ee5b7cd82537f7c86dc86cdf3cdfaaeef2/tokenizer_config.json",
+      "sha": "2a4c4281cf9f51ac6ccc406fdc711a087afe6530f671fa7b80953edc498275ce",
+      "size": 282683
+    },
+    {
+      "url": "https://huggingface.co/areffarhadi/Taraneh-WBase/resolve/8fdba9ee5b7cd82537f7c86dc86cdf3cdfaaeef2/model.safetensors",
+      "sha": "fd823b15a47d6b84d7f7d7c22c7fb4c14281b1d0cf51b72b7c45b0e4b536ab6b",
+      "size": 290403936
+    }
+  ],
+  "marian": [
+    {
+      "url": "https://huggingface.co/omid1989ahmadi/marian-en-fa/resolve/1939c8a2caa04fe269768e3831d739114792cbe5/onnx-int8/config.json",
+      "sha": "212d14b24bde1f77aa3ec5207d9777b4211f35713bb880961ad5263e2effdf3a",
+      "size": 867
+    },
+    {
+      "url": "https://huggingface.co/omid1989ahmadi/marian-en-fa/resolve/1939c8a2caa04fe269768e3831d739114792cbe5/onnx-int8/decoder_model_quantized.onnx",
+      "sha": "ad147b8729fcd3bcc144d4c2bea7f73bb71ac406eedc593a978aa40fa9e05fd8",
+      "size": 42330508
+    },
+    {
+      "url": "https://huggingface.co/omid1989ahmadi/marian-en-fa/resolve/1939c8a2caa04fe269768e3831d739114792cbe5/onnx-int8/decoder_with_past_model_quantized.onnx",
+      "sha": "c6737d83d924b6e808d0129976666e891a4ae6ccbd8473c59a592de404054363",
+      "size": 39118564
+    },
+    {
+      "url": "https://huggingface.co/omid1989ahmadi/marian-en-fa/resolve/1939c8a2caa04fe269768e3831d739114792cbe5/onnx-int8/encoder_model_quantized.onnx",
+      "sha": "62bc743a3db5b6d0e08e8ae3ad656ad6fa27b3937edec93fd0f723d1dd2681be",
+      "size": 35626929
+    },
+    {
+      "url": "https://huggingface.co/omid1989ahmadi/marian-en-fa/resolve/1939c8a2caa04fe269768e3831d739114792cbe5/onnx-int8/source.spm",
+      "sha": "9c91ed500f343bdce3d76981d032d8f2743c21289ab033b0252a60425e59912c",
+      "size": 825799
+    },
+    {
+      "url": "https://huggingface.co/omid1989ahmadi/marian-en-fa/resolve/1939c8a2caa04fe269768e3831d739114792cbe5/onnx-int8/target.spm",
+      "sha": "9c91ed500f343bdce3d76981d032d8f2743c21289ab033b0252a60425e59912c",
+      "size": 825799
+    },
+    {
+      "url": "https://huggingface.co/omid1989ahmadi/marian-en-fa/resolve/1939c8a2caa04fe269768e3831d739114792cbe5/onnx-int8/vocab.json",
+      "sha": "d0a16001d7358ee07366e28e27addd35fb7540705b42cbeab9408c4c6f6de01a",
+      "size": 1066858
+    }
+  ],
+  "m2m": [
+    {
+      "url": "https://huggingface.co/mydubber-org/m2m100-418M-ct2-int8/resolve/71ff251591f41fa743595db5577a144460d77296/config.json",
+      "sha": "72901fbd8abd89fb5cf4a388f26fc681f5c4c58a1e1a88b30b879f107270e7ee",
+      "size": 233
+    },
+    {
+      "url": "https://huggingface.co/mydubber-org/m2m100-418M-ct2-int8/resolve/71ff251591f41fa743595db5577a144460d77296/model.bin",
+      "sha": "590e9c7e229e84de8affe7b15487660a286d3d76e44a4ca10e33099b198d9a76",
+      "size": 490667752
+    },
+    {
+      "url": "https://huggingface.co/mydubber-org/m2m100-418M-ct2-int8/resolve/71ff251591f41fa743595db5577a144460d77296/sentencepiece.bpe.model",
+      "sha": "d8f7c76ed2a5e0822be39f0a4f95a55eb19c78f4593ce609e2edbc2aea4d380a",
+      "size": 2423393
+    },
+    {
+      "url": "https://huggingface.co/mydubber-org/m2m100-418M-ct2-int8/resolve/71ff251591f41fa743595db5577a144460d77296/shared_vocabulary.json",
+      "sha": "18916ac68f9ac8fbd5250ca603dcb3861aac8672924d93a8dadc82eb3147f941",
+      "size": 2924622
+    }
   ]
 }

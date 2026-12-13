@@ -981,6 +981,63 @@ impl Studio {
             );
         }
         let lang = LANGUAGES[self.language].0;
+        let speech = self.prefs.speech_for(lang);
+        let translator = self.prefs.translator_for(lang);
+        let compact = f32::from(window.viewport_size().height) < 500. * self.scale();
+        let mut presets = h_flex()
+            .gap_2()
+            .when(compact, |v| v.gap_1())
+            .flex_wrap()
+            .when(self.prefs.fa, |v| v.flex_row_reverse());
+        for preset in catalog::presets(lang) {
+            let selected =
+                speech == preset.speech && preset.translation.is_none_or(|id| id == translator);
+            presets = presets.child(
+                self.pill(
+                    preset.key,
+                    preset.label[self.prefs.fa as usize],
+                    selected,
+                    self.busy,
+                    cx,
+                )
+                .when(compact, |b| b.small())
+                .tooltip(match preset.key {
+                    "light" if preset.speech == "vosk" => self.tr(
+                        "Smallest download. Captions won’t include punctuation.",
+                        "کم‌حجم‌ترین گزینه است. زیرنویس‌ها نشانه‌گذاری ندارند.",
+                    ),
+                    "light" => self.tr(
+                        "Smallest download for this language.",
+                        "کم‌حجم‌ترین گزینه برای این زبان است.",
+                    ),
+                    "balanced" => self.tr(
+                        "A balance between download size and caption quality.",
+                        "تعادل بین حجم دانلود و کیفیت زیرنویس",
+                    ),
+                    _ => self.tr(
+                        "Prioritize caption quality with a larger download.",
+                        "برای کیفیت بالاتر، فایل‌های بزرگ‌تری دانلود می‌شوند.",
+                    ),
+                })
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    s.prefs.select_model(preset.speech, lang);
+                    if let Some(id) = preset.translation {
+                        s.prefs.select_model(id, lang);
+                    }
+                    s.persist();
+                    cx.notify();
+                })),
+            );
+        }
+        let selection = if lang == "fa" {
+            self.pack_info(speech).0.to_owned()
+        } else {
+            format!(
+                "{}  •  {}",
+                self.pack_info(speech).0,
+                self.pack_info(translator).0
+            )
+        };
         let missing = self.db.needed(&self.prefs, lang);
         let size = amount(missing.iter().map(|id| size_of(id)).sum());
         let action = if needs_tools {
@@ -1004,10 +1061,17 @@ impl Studio {
             )
             .to_owned()
         } else if lang == "fa" {
-            self.tr(
-                "No translation needed for Farsi speech.",
-                "برای گفتار فارسی نیازی به ترجمه نیست.",
-            )
+            if speech == "vosk" {
+                self.tr(
+                    "This model creates Farsi captions without punctuation.",
+                    "این مدل زیرنویس فارسی را بدون علائم نگارشی می‌سازد.",
+                )
+            } else {
+                self.tr(
+                    "No translation needed for Farsi speech.",
+                    "برای گفتار فارسی نیازی به ترجمه نیست.",
+                )
+            }
             .to_owned()
         } else if let Some(translator) = missing.iter().find(|id| Self::is_translator(id)) {
             let size = amount(size_of(translator));
@@ -1034,7 +1098,6 @@ impl Studio {
             .to_owned()
         };
 
-        let compact = f32::from(window.viewport_size().height) < 500. * self.scale();
         let title = self.tr("Spoken language", "زبان گفتار");
         let mut rows = Vec::new();
         if let Some(toggle) = transcript_toggle {
@@ -1063,6 +1126,26 @@ impl Studio {
                     &hint,
                     self.text(&hint, 14., colors().soft, 560.),
                 )),
+        ));
+        rows.push((
+            "setup-models",
+            v_flex()
+                .gap_2()
+                .when(self.prefs.fa, |v| v.items_end())
+                .child(presets)
+                .child(
+                    self.access.expose(
+                        "setup-model-selection",
+                        accesskit::Role::Label,
+                        &selection,
+                        // Model names keep their original digits in both languages.
+                        div()
+                            .text_size(px(14. * self.scale()))
+                            .text_color(rgb(colors().soft))
+                            .max_w(px(560.))
+                            .child(selection.clone()),
+                    ),
+                ),
         ));
         rows.push((
             "setup-action",

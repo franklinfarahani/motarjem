@@ -1,3 +1,4 @@
+use crate::catalog::lookup;
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -5,10 +6,10 @@ use std::{
     collections::HashMap,
     env,
     fs::{self, File},
-    io,
+    io::{self, Read, Seek},
     os::windows::process::CommandExt,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Command,
     sync::{
         LazyLock,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -20,7 +21,6 @@ use tempfile::{Builder, NamedTempFile};
 
 pub const NOTO: &str = "Noto Sans Arabic";
 pub const NO_CONSOLE: u32 = 0x08000000;
-pub const MODELS: [&str; 5] = ["small", "base", "persian", "madlad", "argos"];
 pub const TOOLS: [&str; 2] = ["python", "video"];
 
 #[derive(Clone, Debug, Deserialize)]
@@ -56,6 +56,10 @@ static PACKS: LazyLock<HashMap<String, Vec<FileSpec>>> = LazyLock::new(|| {
 pub fn size_of(id: &str) -> u64 {
     PACKS[id].iter().map(|f| f.size).sum()
 }
+
+pub fn needs_conversion(id: &str) -> bool {
+    matches!(id, "hplt" | "taraneh")
+}
 pub fn amount(n: u64) -> String {
     if n >= 1_000_000_000 {
         format!("{:.2} GB", n as f64 / 1e9)
@@ -74,6 +78,9 @@ pub struct Settings {
     pub caption_x: u8,
     pub caption_y: u8,
     pub speech: String,
+    pub english: Option<String>,
+    pub english_translation: Option<String>,
+    pub persian: String,
     pub translation: String,
     pub specialist: bool,
     pub font: String,
@@ -87,25 +94,13 @@ impl Default for Settings {
             caption_x: 50,
             caption_y: 75,
             speech: "small".into(),
+            english: None,
+            english_translation: None,
+            persian: "persian".into(),
             translation: "madlad".into(),
             specialist: true,
             font: NOTO.into(),
         }
-    }
-}
-
-impl Settings {
-    pub fn caption_packages(&self, lang: &str) -> Vec<&str> {
-        let speech = if lang == "fa" && self.specialist {
-            "persian"
-        } else {
-            &self.speech
-        };
-        let mut packages = vec!["python", speech];
-        if lang != "fa" {
-            packages.push(&self.translation);
-        }
-        packages
     }
 }
 
@@ -130,12 +125,7 @@ impl Library {
         s.zoom = s.zoom.clamp(80, 150);
         s.caption_x = s.caption_x.clamp(20, 80);
         s.caption_y = s.caption_y.clamp(15, 85);
-        if !matches!(s.speech.as_str(), "small" | "base") {
-            s.speech = "small".into();
-        }
-        if !matches!(s.translation.as_str(), "madlad" | "argos") {
-            s.translation = "madlad".into();
-        }
+        s.validate_models();
         if !FONTS.iter().any(|f| f.name == s.font) || !self.ready(&s.font) {
             s.font = NOTO.into();
         }
@@ -184,7 +174,18 @@ impl Library {
                     dir.join("model/model.bin").is_file()
                         && dir.join("sentencepiece.model").is_file()
                 }
-                _ if MODELS.contains(&id) => PACKS[id].iter().all(|spec| {
+                "vosk" | "hplt" | "taraneh" => fs::read(dir.join(".complete"))
+                    .ok()
+                    .and_then(|bytes| serde_json::from_slice::<Vec<(String, u64)>>(&bytes).ok())
+                    .is_some_and(|files| {
+                        !files.is_empty()
+                            && files.iter().all(|(file, size)| {
+                                dir.join(file)
+                                    .metadata()
+                                    .is_ok_and(|m| m.is_file() && m.len() == *size)
+                            })
+                    }),
+                _ if lookup(id).is_some() => PACKS[id].iter().all(|spec| {
                     let name = spec.url.rsplit('/').next().unwrap();
                     dir.join(name)
                         .metadata()
@@ -236,15 +237,15 @@ impl Library {
             }
             progress.done.store(prior + file.size, Ordering::Relaxed);
             verify(file, &dest)?;
-            if matches!(id, "python" | "video" | "argos") {
-                let out = if name.ends_with(".whl") {
+            if matches!(id, "python" | "video" | "argos" | "vosk") {
+                let out = if id == "python" && name.ends_with(".whl") {
                     dir.join("Lib/site-packages")
                 } else {
                     dir.to_owned()
                 };
                 unpack(id, &dest, &out)?;
                 fs::remove_file(dest)?;
-            } else if MODELS.contains(&id) {
+            } else if lookup(id).is_some() {
                 fs::rename(dest, dir.join(name))?;
             } else {
                 fs::rename(dest, dir.join("font.ttf"))?;
@@ -269,8 +270,29 @@ impl Library {
                 String::from_utf8_lossy(&check.stderr)
             );
         }
+        if needs_conversion(id) {
+            let (script, weights) = match id {
+                "hplt" => (include_str!("hplt.py"), "model.npz.best-chrf.npz"),
+                "taraneh" => (include_str!("taraneh.py"), "model.safetensors"),
+                _ => unreachable!(),
+            };
+            let mut convert = Command::new(self.path("python").join("python.exe"));
+            convert
+                .creation_flags(NO_CONSOLE)
+                .args(["-B", "-X", "utf8", "-c", script])
+                .arg(dir);
+            run_install_step(convert, progress, || {})?;
+            fs::remove_file(dir.join(weights))?;
+        }
         ensure!(!progress.cancel.load(Ordering::Relaxed), "Cancelled");
-        fs::write(dir.join(".complete"), b"v2")?;
+        let marker = if needs_conversion(id) || id == "vosk" {
+            let mut files = Vec::new();
+            installed_files(dir, dir, &mut files)?;
+            serde_json::to_vec(&files)?
+        } else {
+            b"v2".to_vec()
+        };
+        fs::write(dir.join(".complete"), marker)?;
         let target = self.path(id);
         if target.join(".complete").is_file() && !self.ready(id) {
             self.remove(id)?;
@@ -278,6 +300,22 @@ impl Library {
         fs::rename(dir, target)?;
         Ok(())
     }
+}
+
+fn installed_files(root: &Path, folder: &Path, files: &mut Vec<(String, u64)>) -> Result<()> {
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            installed_files(root, &path, files)?;
+        } else {
+            files.push((
+                path.strip_prefix(root)?.to_string_lossy().into_owned(),
+                entry.metadata()?.len(),
+            ));
+        }
+    }
+    Ok(())
 }
 
 #[derive(Default)]
@@ -322,32 +360,40 @@ pub(crate) fn download(
 }
 
 pub(crate) fn run_download(
-    mut command: Command,
+    command: Command,
     dest: &Path,
     progress: &Progress,
     prior: u64,
 ) -> Result<()> {
-    let mut child = command.stderr(Stdio::piped()).spawn()?;
-    loop {
+    run_install_step(command, progress, || {
+        if let Ok(meta) = dest.metadata() {
+            progress.done.store(prior + meta.len(), Ordering::Relaxed);
+        }
+    })
+}
+
+fn run_install_step(mut command: Command, progress: &Progress, tick: impl Fn()) -> Result<()> {
+    ensure!(!progress.cancel.load(Ordering::Relaxed), "Cancelled");
+    let mut errors = tempfile::tempfile()?;
+    let mut child = command.stderr(errors.try_clone()?).spawn()?;
+    let status = loop {
         if progress.cancel.load(Ordering::Relaxed) {
             let _ = child.kill();
             let _ = child.wait();
             bail!("Cancelled");
         }
-        if child.try_wait()?.is_some() {
-            break;
+        if let Some(status) = child.try_wait()? {
+            break status;
         }
-        if let Ok(meta) = dest.metadata() {
-            progress.done.store(prior + meta.len(), Ordering::Relaxed);
-        }
+        tick();
         thread::sleep(Duration::from_millis(80));
+    };
+    if !status.success() {
+        errors.rewind()?;
+        let mut message = Vec::new();
+        errors.take(65536).read_to_end(&mut message)?;
+        bail!("{status} {}", String::from_utf8_lossy(&message).trim());
     }
-    let result = child.wait_with_output()?;
-    ensure!(
-        result.status.success(),
-        "{}",
-        String::from_utf8_lossy(&result.stderr).trim()
-    );
     Ok(())
 }
 
@@ -383,6 +429,20 @@ fn unpack(id: &str, archive: &Path, output: &Path) -> Result<()> {
                 }
                 tail.to_owned()
             }
+            "vosk" => {
+                if let Ok(tail) = path.strip_prefix("vosk-model-small-fa-0.42") {
+                    if tail.starts_with("test") {
+                        continue;
+                    }
+                    tail.to_owned()
+                } else if path.starts_with("vosk")
+                    && path.extension().is_some_and(|ext| ext == "dll")
+                {
+                    path.strip_prefix("vosk")?.to_owned()
+                } else {
+                    continue;
+                }
+            }
             _ => path,
         };
         let to = output.join(relative);
@@ -395,6 +455,21 @@ fn unpack(id: &str, archive: &Path, output: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cancellation_stops_an_active_install_step() {
+        let mut command = Command::new("powershell.exe");
+        command.creation_flags(NO_CONSOLE).args([
+            "-NoProfile",
+            "-Command",
+            "Start-Sleep -Seconds 3",
+        ]);
+        let progress = Progress::default();
+        let result = run_install_step(command, &progress, || {
+            progress.cancel.store(true, Ordering::Relaxed)
+        });
+        assert_eq!(result.unwrap_err().to_string(), "Cancelled");
+    }
+
     #[test]
     fn caption_setup_only_downloads_missing_packages() -> Result<()> {
         let temp = tempfile::tempdir()?;

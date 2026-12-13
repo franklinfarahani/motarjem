@@ -92,6 +92,18 @@ impl Studio {
             return;
         }
         self.stop();
+        let mut ids = ids;
+        if ids.len() == 1 && needs_conversion(&ids[0]) && !self.db.ready("python") {
+            if existing.is_some() {
+                self.status(Status(
+                    "First, open Tools and download CTranslate2. Then import the model.",
+                    "اول از بخش «ابزارها» CTranslate2 را دانلود کنید. سپس مدل را وارد کنید.",
+                ));
+                cx.notify();
+                return;
+            }
+            ids.insert(0, "python".into());
+        }
         let total = ids.iter().map(|id| size_of(id)).sum();
         let signal = self.start_progress(total, cx);
         let importing = existing.is_some();
@@ -125,8 +137,8 @@ impl Studio {
                         } else if ids[0] == "video" {
                             s.tab = Tab::Studio;
                             s.preview(cx);
-                        } else if ids[0] != "python" {
-                            s.choose(&ids[0], cx);
+                        } else if let Some(id) = ids.last() {
+                            s.choose(id, cx);
                         }
                     }
                     Err(e) if e.to_string() == "Cancelled" => s.status(if importing {
@@ -158,28 +170,34 @@ impl Studio {
     }
 
     fn choose(&mut self, id: &str, cx: &mut Context<Self>) {
-        match id {
-            "base" | "small" => self.prefs.speech = id.into(),
-            "madlad" | "argos" => self.prefs.translation = id.into(),
-            "persian" => self.prefs.specialist = true,
-            "python" | "video" => return,
-            name => {
-                self.prefs.font = name.into();
-                self.style.font = name.into();
-                self.preview(cx);
+        if TOOLS.contains(&id) {
+            return;
+        }
+        if let Some(role) = catalog::role(id) {
+            let forced = match role {
+                Role::English => Some("en"),
+                Role::Persian => Some("fa"),
+                _ => None,
+            };
+            if let Some(lang) = forced {
+                self.language = LANGUAGES.iter().position(|l| l.0 == lang).unwrap();
             }
+            self.prefs.select_model(id, LANGUAGES[self.language].0);
+        } else {
+            self.prefs.font = id.into();
+            self.style.font = id.into();
+            self.preview(cx);
         }
         self.persist();
         cx.notify();
     }
 
     fn selected_pack(&self, id: &str) -> bool {
-        match id {
-            "base" | "small" => self.prefs.speech == id,
-            "madlad" | "argos" => self.prefs.translation == id,
-            "persian" => self.prefs.specialist,
-            "python" | "video" => true,
-            _ => self.prefs.font == id,
+        let lang = LANGUAGES[self.language].0;
+        match catalog::role(id) {
+            Some(Role::Translation) => lang != "fa" && self.prefs.translator_for(lang) == id,
+            Some(_) => self.prefs.speech_for(lang) == id,
+            None => TOOLS.contains(&id) || self.prefs.font == id,
         }
     }
 
@@ -205,20 +223,11 @@ impl Studio {
             ),
             Ok(()) => {
                 self.status(Status("Files removed", "فایل‌ها حذف شدند"));
-                if self.selected_pack(id) {
-                    match id {
-                        "base" | "small" => {
-                            self.prefs.speech = if id == "base" { "small" } else { "base" }.into()
-                        }
-                        "madlad" | "argos" => {
-                            self.prefs.translation =
-                                if id == "madlad" { "argos" } else { "madlad" }.into()
-                        }
-                        "persian" => self.prefs.specialist = false,
-                        "python" | "video" => {}
-                        _ => self.choose(NOTO, cx),
-                    }
+                if catalog::lookup(id).is_some() {
+                    self.prefs.forget_model(id);
                     self.persist();
+                } else if self.prefs.font == id {
+                    self.choose(NOTO, cx);
                 }
             }
         }
@@ -239,38 +248,10 @@ impl Studio {
     }
 
     pub(super) fn pack_info<'a>(&self, id: &'a str) -> (&'a str, &'static str, bool) {
+        if let Some(model) = catalog::lookup(id) {
+            return (model.name, model.description[self.prefs.fa as usize], false);
+        }
         match id {
-            "small" => (
-                "Whisper Small",
-                self.tr(
-                    "Multilingual, balanced CPU use",
-                    "چندزبانه با مصرف متعادل پردازنده",
-                ),
-                false,
-            ),
-            "base" => (
-                "Whisper Base",
-                self.tr("Faster on low-memory PCs", "سریع‌تر برای رایانه‌های کم‌حافظه"),
-                false,
-            ),
-            "persian" => (
-                "Whisper Turbo Persian",
-                self.tr("Specialized for Farsi speech", "ویژهٔ گفتار فارسی"),
-                false,
-            ),
-            "madlad" => (
-                "MADLAD-400 3B",
-                self.tr(
-                    "Direct to Farsi, higher memory use",
-                    "مستقیم به فارسی با مصرف حافظهٔ بیشتر",
-                ),
-                false,
-            ),
-            "argos" => (
-                "Argos EN → FA",
-                self.tr("Smaller download, via English", "کم‌حجم با واسطهٔ انگلیسی"),
-                false,
-            ),
             "python" => (
                 "CTranslate2",
                 self.tr(
@@ -333,6 +314,12 @@ impl Studio {
             self.tr("System", "سیستم").to_string()
         } else if id == NOTO {
             self.tr("Built in", "داخلی").to_string()
+        } else if !ready && needs_conversion(id) && !self.db.ready("python") {
+            format!(
+                "{} • {}",
+                amount(size_of(id) + size_of("python")),
+                self.tr("with caption tool", "با ابزار زیرنویس")
+            )
         } else {
             amount(size_of(id))
         };
@@ -374,8 +361,9 @@ impl Studio {
                 v.w(px(142. * scale)).flex_wrap().justify_between()
             });
         if ready {
-            if chosen {
-                let state = if TOOLS.contains(&id) {
+            let inactive = Self::is_translator(id) && LANGUAGES[self.language].0 == "fa";
+            if chosen || inactive {
+                let state = if TOOLS.contains(&id) || inactive {
                     self.tr("Installed", "نصب شده")
                 } else {
                     self.tr("Selected", "انتخاب شده")
@@ -421,7 +409,7 @@ impl Studio {
                 );
             }
         } else {
-            if MODELS.contains(&id) {
+            if catalog::lookup(id).is_some() {
                 actions = actions.child(
                     self.button(
                         SharedString::from(format!("local-{id}")),
@@ -540,14 +528,14 @@ impl Studio {
     }
 
     pub(super) fn is_translator(id: &str) -> bool {
-        matches!(id, "madlad" | "argos")
+        catalog::role(id) == Some(Role::Translation)
     }
 
     pub fn downloads(&self, compact: bool, cx: &Context<Self>) -> Div {
         let query = self.search.read(cx).value().trim().to_lowercase();
         let mut ids: Vec<&'static str> = match self.tab {
             Tab::Fonts => FONTS.iter().map(|f| f.name.as_str()).collect(),
-            Tab::Models => MODELS.to_vec(),
+            Tab::Models => MODELS.iter().map(|model| model.id).collect(),
             _ => TOOLS.to_vec(),
         };
         let speech_heading = self.tr("Speech to text", "گفتار به متن");

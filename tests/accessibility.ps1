@@ -78,10 +78,31 @@ function Test-Setup {
     foreach ($role in 'Caption tool', 'Speech to text', 'Translation') {
         if (!($packages -like "* • $role • *")) { throw "Missing download role $role" }
     }
+    Toggle-Control 'Balanced'
+    $null = Wait-Control 'Whisper Base  •  M2M100 418M'
     Toggle-Control 'English'
+    $english = (Wait-Control 'English').GetCurrentPattern([TogglePattern]::Pattern)
+    $deadline = [DateTime]::UtcNow.AddSeconds(5)
+    while ($english.Current.ToggleState -ne [ToggleState]::On) {
+        if ([DateTime]::UtcNow -ge $deadline) { throw 'Spoken English was not selected' }
+        Start-Sleep -Milliseconds 50
+    }
+    Toggle-Control 'Lightweight'
+    $null = Wait-Control 'Whisper Tiny.en  •  Argos EN → FA'
     $null = Wait-Control 'Motarjem translates English speech into Farsi captions.'
+    Toggle-Control 'Balanced'
+    $null = Wait-Control 'Whisper Base.en  •  Marian EN → FA'
+    Toggle-Control 'Auto-detect'
+    $null = Wait-Control 'Whisper Base  •  M2M100 418M'
     Toggle-Control 'Farsi'
     $null = Wait-Control 'No translation needed for Farsi speech.'
+    Toggle-Control 'Lightweight'
+    $null = Wait-Control 'Vosk Persian Small'
+    $null = Wait-Control 'This model creates Farsi captions without punctuation.'
+    Toggle-Control 'Balanced'
+    $null = Wait-Control 'Taraneh Base'
+    Toggle-Control 'High quality'
+    $null = Wait-Control 'Whisper Turbo Persian'
     $packages = $window.FindAll([TreeScope]::Descendants, [Condition]::TrueCondition)
     if ($packages | Where-Object { $_.Current.Name -like '* • Translation • *' }) {
         throw 'Farsi speech still lists a translator'
@@ -175,6 +196,12 @@ function Test-Studio([string]$Video, [switch]$Invalid) {
                 throw 'Downloads opened scrolled past the first heading'
             }
             $null = Wait-Control 'Import folder • Whisper Small'
+            $null = Wait-Control 'Import folder • Whisper Base.en'
+            $null = Wait-Control 'Import folder • Vosk Persian Small'
+            $null = Wait-Control 'Import folder • Taraneh Base'
+            $null = Wait-Control 'Import folder • Marian EN → FA'
+            $null = Wait-Control 'Import folder • HPLT + OPUS'
+            $null = Wait-Control 'Import folder • M2M100 418M'
             $null = Wait-Control 'Import file • Argos EN → FA'
             Toggle-Control 'Installed only'
             $null = Wait-Control 'Nothing installed here yet. Turn off “Installed only” to see downloads.'
