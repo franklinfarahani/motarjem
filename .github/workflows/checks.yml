@@ -40,9 +40,13 @@ jobs:
             throw 'Bad checksum for cargo-audit'
           }
           Expand-Archive -LiteralPath $archive -DestinationPath $env:RUNNER_TEMP
-          & "$env:RUNNER_TEMP/$tool/cargo-audit.exe" audit
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          & "$env:RUNNER_TEMP/$tool/cargo-audit.exe" audit --no-fetch --file native/Cargo.lock
+          foreach ($lockfile in 'Cargo.lock', 'native/Cargo.lock') {
+            $report = & "$env:RUNNER_TEMP/$tool/cargo-audit.exe" audit --color never --file $lockfile 2>&1
+            $report
+            if ($LASTEXITCODE -ne 0 -or $report -match '^error:') {
+              throw "Failed or incomplete audit of $lockfile"
+            }
+          }
       - run: ./package.ps1
       - run: cargo clippy --release --locked --all-targets -- -D warnings
       - run: cargo clippy --release --locked --manifest-path native/Cargo.toml --workspace --all-targets -- -D warnings
