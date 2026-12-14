@@ -26,7 +26,7 @@ Your video, audio and transcript stay on your PC. Once you have the tools and mo
 
 **Install the portable app.** Extract `Motarjem-windows-x64.zip` to a writable folder. Keep `vcruntime140.dll` beside `Motarjem.exe` and launch the app. For private releases, [sign in with GitHub CLI](#app-updates) to download the engine.
 
-> The [v0.3.1 release](https://github.com/franklinfarahani/motarjem/blob/v0.3.1/README.md) predates the native caption engine. For this editor, [build from source](#development) or use a release that includes `caption.zip`.
+> **Upgrading from v0.3.1?** Update the app, then install **Caption engine** under **Downloads → Tools**. Version 0.4.0 is the first release with the native engine. The updater replaces only the app.
 
 1. **Open a video.** Drop a video into the editor. Choose **Download FFmpeg** if prompted. Motarjem listens to the first audio track.
 2. **Choose the spoken language.** Select **Farsi** for Persian speech to skip the translator download. Choose **English** for English narration or **Auto-detect** for other languages. Pick a [quality preset](#local-models).
@@ -188,7 +188,7 @@ pwsh -NoProfile -File package.ps1
 .\dist\Motarjem\Motarjem.exe
 ```
 
-The script builds and tests the worker before the desktop build records the engine archive’s size and SHA-256. It produces the portable folder in `dist/Motarjem` and the engine in `dist/caption.zip`. Model weights stay separate. Local builds can install the engine from `target/native/caption.zip`.
+The script downloads pinned native dependencies and cargo-about 0.9.3, generates license notices for each Rust workspace and runs the worker self-test. The desktop build records the engine archive’s size and SHA-256. It produces the portable folder in `dist/Motarjem` and the engine in `dist/caption.zip`. Model weights stay separate. Local builds can install the engine from `target/native/caption.zip`.
 
 **Rerun the packaging script after worker changes.** A desktop-only Cargo build can reuse a stale archive. Without a prepared archive, caption generation is unavailable.
 
@@ -276,13 +276,21 @@ gh secret set MOTARJEM_SIGNING_KEY < ../motarjem-signing-key.txt
 ```
 
 1. Set a new stable version in `Cargo.toml`. Run `cargo check` to refresh `Cargo.lock`, then commit and push both files with the code.
-2. Push a matching tag, for example `git tag v0.3.2` followed by `git push origin v0.3.2`. Ordinary branch pushes do not publish releases.
+2. Update `.github/release-notes.md` before tagging. Wait for **Windows checks** on `main` to pass. Push a matching tag at the tip of `main`, for example `git tag v0.4.0` followed by `git push origin v0.4.0`. Ordinary branch pushes do not publish releases.
 3. The workflow embeds the repository and public key, tests both workspaces, signs the version, target, size and SHA-256 digest, then verifies the manifest with the client. This signature is separate from Windows Authenticode.
 4. Verify all four assets. First installations use `Motarjem-windows-x64.zip`. The engine ships separately as `caption.zip`. The updater needs `update.json` and `Motarjem.exe`. Builds that predate the updater need a manual upgrade.
 
 Packaging copies the Visual C++ runtime from Visual Studio into the portable folder and engine archive. Refresh the DLLs when servicing the runtime. Check your license and [Microsoft’s redistribution list](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution#visual-c-runtime-files) before distributing a build.
 
 </details>
+
+## License
+
+Motarjem's own code is source-available under the [Apache License 2.0 with Commons Clause 1.0](https://github.com/franklinfarahani/motarjem/blob/main/LICENSE). You can use it at work, modify it and share free forks. Keep the license, including the Commons Clause, and mark files you change.
+
+You cannot charge for Motarjem or for a product or service that derives all or a substantial part of its value from Motarjem's functionality. This includes paid access to a hosted copy. A larger commercial product can include Motarjem as a minor feature. The [Commons Clause FAQ](https://commonsclause.com/) explains that distinction.
+
+Third-party code, fonts, models and artwork retain their own terms. Each package includes its own notices. To read the licenses in a standalone or updated executable, run `.\Motarjem.exe --licenses | Out-Host` in PowerShell. To report a security issue, see [SECURITY.md](https://github.com/franklinfarahani/motarjem/blob/main/SECURITY.md).
 
 ## Fonts and credits
 
@@ -295,7 +303,7 @@ Packaging copies the Visual C++ runtime from Visual Studio into the portable fol
 
 **Translation.** HPLT provides its English to Persian model under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Motarjem quantizes HPLT and Taraneh locally. The Marian ONNX export comes from omid1989ahmadi. MyDubber converted [Meta's M2M100](https://huggingface.co/facebook/m2m100_418M) to INT8. Nextcloud AI converted MADLAD-400. See the model cards under [Local models](#local-models) for details.
 
-**Caption engine.** The worker uses CTranslate2 4.9.3, ONNX Runtime 1.32.0 and Silero voice detection. `native/dependencies.json` pins the upstream archives. The build extracts the required headers, libraries, detector and license notices.
+**Caption engine.** The worker uses CTranslate2 4.9.3, ONNX Runtime 1.32.0 and [Silero voice detection](https://github.com/snakers4/silero-vad). The unmodified OpenMP runtime comes from [Intel's Windows redistribution package](https://www.nuget.org/packages/intelopenmp.redist.win/2025.3.0.640), copyright Intel Corporation. See `Intel-license.txt` and `Intel-third-party-programs.txt` in the engine archive. `native/dependencies.json` pins the upstream archives.
 
 </details>
 

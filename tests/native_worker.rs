@@ -28,13 +28,18 @@ fn packaged_engine_upgrades_and_repairs_offline() -> Result<()> {
     fs::write(engine.join("motarjem-worker.exe"), "old")?;
     install()?;
     assert_eq!(fs::read_to_string(engine.join(".complete"))?, sha);
-    for dll in [
+    for file in [
+        "LICENSE",
+        "Intel-license.txt",
+        "Intel-third-party-programs.txt",
+        "Silero-LICENSE.txt",
+        "Rust-NOTICES.txt",
         "msvcp140.dll",
         "msvcp140_1.dll",
         "vcruntime140.dll",
         "vcruntime140_1.dll",
     ] {
-        assert!(fs::metadata(engine.join(dll))?.len() > 0);
+        assert!(fs::metadata(engine.join(file))?.len() > 0, "{file}");
     }
     fs::remove_file(engine.join("msvcp140_1.dll"))?;
     assert!(!db.ready("caption"));

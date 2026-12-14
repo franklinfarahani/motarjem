@@ -18,8 +18,10 @@ foreach ($spec in (Get-Content -Raw "$PSScriptRoot/dependencies.json" | ConvertF
             $name = $entry.FullName
             if ($name -match '^CTranslate2-4\.9\.3/include/([\w./-]+)$' -and !$name.Contains('..')) {
                 $out = Join-Path $dest "include/$($Matches[1])"
-            } elseif ($name -match '^(ctranslate2/(ctranslate2|libiomp5md)\.dll|onnxruntime/capi/onnxruntime(_providers_shared)?\.dll|faster_whisper/assets/silero_vad_v6\.onnx)$') {
+            } elseif ($name -match '^(ctranslate2/ctranslate2\.dll|runtimes/win-x64/native/libiomp5md\.dll|onnxruntime/capi/onnxruntime(_providers_shared)?\.dll|faster_whisper/assets/silero_vad_v6\.onnx)$') {
                 $out = Join-Path $runtime $entry.Name
+            } elseif ($spec.url.EndsWith('.nupkg') -and $name -in 'license.txt','share/doc/compiler/licensing/openmp/third-party-programs.txt') {
+                $out = Join-Path $runtime "Intel-$($entry.Name)"
             } elseif ($name -eq 'CTranslate2-4.9.3/LICENSE') {
                 $out = Join-Path $runtime 'CTranslate2-LICENSE.txt'
             } elseif ($name -match '^onnxruntime/(LICENSE|ThirdPartyNotices.txt)$') {

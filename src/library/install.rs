@@ -132,6 +132,11 @@ const CAPTION_LICENSES: &[&str] = &[
     "onnxruntime-LICENSE.txt",
     "onnxruntime-ThirdPartyNotices.txt",
     "faster_whisper-1.2.1-LICENSE.txt",
+    "Intel-license.txt",
+    "Intel-third-party-programs.txt",
+    "Silero-LICENSE.txt",
+    "LICENSE",
+    "Rust-NOTICES.txt",
 ];
 
 // Older installs may have lost their marker during a failed in-place removal.

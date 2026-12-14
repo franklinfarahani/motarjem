@@ -1,6 +1,15 @@
 use sha2::{Digest, Sha256};
 
 fn main() {
+    let notices = "target/Rust-NOTICES.txt";
+    println!("cargo:rerun-if-changed={notices}");
+    println!("cargo:rustc-check-cfg=cfg(packaged_notices)");
+    if std::path::Path::new(notices).is_file() {
+        println!("cargo:rustc-cfg=packaged_notices");
+    } else if std::env::var_os("MOTARJEM_REPOSITORY").is_some() {
+        panic!("Generate license notices before a release");
+    }
+
     // Pin the external worker to the app build, including for offline imports.
     let bundle = "target/native/caption.zip";
     println!("cargo:rerun-if-changed={bundle}");
