@@ -66,10 +66,11 @@ try {
         $dest = New-Item -ItemType Directory -Path "dist/Motarjem-$([guid]::NewGuid())"
         Copy-Item "$DesktopTarget/release/motarjem.exe" "$dest/Motarjem.exe"
     }
-    Copy-Item LICENSE,target/Rust-NOTICES.txt,assets/OFL.txt,assets/Inter-OFL.txt,README.md,"$runtime/vcruntime140.dll" -Destination $dest -Force
+    Copy-Item LICENSE,target/Rust-NOTICES.txt,assets/OFL.txt,assets/Inter-OFL.txt,assets/Lucide-LICENSE.txt,README.md,"$runtime/vcruntime140.dll" -Destination $dest -Force
     $licenses = & "$dest/Motarjem.exe" --licenses | Out-String
-    if ($LASTEXITCODE -or $licenses -notmatch 'Commons Clause' -or $licenses -notmatch 'gpui [0-9]' -or $licenses -notmatch 'SIL OPEN FONT LICENSE') {
-        throw 'Missing license notices in the standalone executable'
+    if ($LASTEXITCODE) { throw 'Could not read the standalone executable licenses' }
+    foreach ($notice in 'Commons Clause','gpui [0-9]','SIL OPEN FONT LICENSE','Lucide Icons','Cole Bemis') {
+        if ($licenses -notmatch $notice) { throw "Missing notice in standalone executable: $notice" }
     }
     $readmeAssets = New-Item -ItemType Directory -Path (Join-Path $dest 'assets') -Force
     Copy-Item -LiteralPath assets/motarjem.svg,assets/editor.png,assets/editor-fa.png -Destination $readmeAssets.FullName -Force

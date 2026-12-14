@@ -297,6 +297,8 @@ Third-party code, fonts, models and artwork retain their own terms. Each package
 <details>
 <summary><strong>Typefaces, models and native dependencies</strong></summary>
 
+**Icons.** GPUI Component Assets embeds [Lucide icons](https://lucide.dev/license), including icons derived from Feather. The portable folder includes both notices in `Lucide-LICENSE.txt`.
+
 **Typefaces.** [Inter](https://github.com/rsms/inter) ships with the English interface under the SIL Open Font License. Noto Sans Arabic is the default caption font and stays in use for the transcript and Farsi interface. The other 55 families come from [Google Fonts](https://github.com/google/fonts). The portable folder includes both bundled font licenses.
 
 **Speech.** OpenAI's English and multilingual Whisper weights come through SYSTRAN. Aref Farhadipour adapted Whisper Base for Taraneh. Both use the [Whisper MIT license](https://github.com/openai/whisper/blob/main/LICENSE). MohammadBeigi converted [Givia's Persian fine-tune](https://huggingface.co/givia/whisper-large-v3-turbo-persian) to INT8 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Motarjem uses those weights unchanged. Vosk Persian Small 0.42 and its runtime use Apache 2.0.

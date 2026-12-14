@@ -21,6 +21,14 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install 1.95.0 --profile minimal --component rustfmt,clippy
       - run: rustup override set 1.95.0
+      - name: Reuse compiled dependencies for Windows checks
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: |
+            . -> target
+            native -> target
+          cache-bin: false
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --check
       - run: cargo fmt --manifest-path native/Cargo.toml --all --check
       - name: Audit both Rust lockfiles

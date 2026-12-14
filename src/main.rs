@@ -7,6 +7,7 @@ fn main() {
         println!("{}", include_str!("../LICENSE"));
         println!("{}", include_str!("../assets/OFL.txt"));
         println!("{}", include_str!("../assets/Inter-OFL.txt"));
+        println!("{}", include_str!("../assets/Lucide-LICENSE.txt"));
         #[cfg(packaged_notices)]
         println!("{}", include_str!("../target/Rust-NOTICES.txt"));
         return;
