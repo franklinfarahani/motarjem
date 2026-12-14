@@ -1,130 +1,302 @@
-# Motarjem 0.3
+<p align="center">
+  <img src="assets/motarjem.svg" width="80" height="80" alt="">
+</p>
 
-A Windows 11 x64 editor for Farsi subtitles, written in Rust with GPUI 0.2.2.
+<h1 align="center">Motarjem</h1>
+
+<p align="center">
+  <strong>Farsi subtitles for Windows 11 x64</strong><br>
+  Transcribe Persian speech or translate a video into Farsi on your PC.<br>
+  Edit captions in sync with the video. Save an SRT or export a vertical MP4.
+</p>
+
+<p align="center">
+  <a href="https://github.com/franklinfarahani/motarjem/releases"><strong>Releases</strong></a> ·
+  <a href="#first-use">Quick start</a> ·
+  <a href="#local-models">Models</a> ·
+  <a href="#development">Build</a> ·
+  <a href="#فارسی" lang="fa">فارسی</a>
+</p>
+
+<img src="assets/editor.png" width="100%" alt="Motarjem in dark mode with a Farsi caption over the Pillars of Creation, its timed transcript and controls for font, color and position">
 
 ## First use
 
-Launch `Motarjem.exe`. Use **فارسی** in the header for the right-to-left interface, or **English** to switch back. Select the sun for light mode or the moon for dark mode. Motarjem remembers your choice. A Windows contrast theme takes precedence while active. Your exported video keeps its chosen caption colors.
+Your video, audio and transcript stay on your PC. Once you have the tools and models for your language, you can generate captions and export offline.
 
-The title bar shows the video filename. Drag it to move the window or double-click to maximize or restore. Use **−** and **+** in the footer to zoom the UI from 80% to 150%. Click the percentage to reset to 100%. The shortcuts are Ctrl+−, Ctrl++ and Ctrl+0. Language, zoom, caption position, font and model choices persist on this PC.
+**Install the portable app.** Extract `Motarjem-windows-x64.zip` to a writable folder. Keep `vcruntime140.dll` beside `Motarjem.exe` and launch the app. For private releases, [sign in with GitHub CLI](#app-updates) to download the engine.
 
-1. Open or drop a video in the editor. If prompted, choose **Download FFmpeg** to enable preview and video export. Motarjem checks for an audio track before offering the model download. You can preview a video without audio. If a file cannot be read, choose **Details** for the technical error or **Choose another video** to continue.
-2. Select **Farsi** for Persian speech, **English** for English, or **Auto-detect** for other languages. Choosing Farsi skips the translator download. Check the estimated total on **Download & generate**. Choose **Show download details** to see each missing package and its size. You can cancel downloads. Installed files can take more space.
-   To change the defaults, open **Downloads**. The **Models** tab groups speech models and translators and marks the choices for your spoken language. You can also search **Fonts** or **Tools** and filter installed items.
-3. Use the right sidebar to adjust the preview on the left. Under **Frame**, choose Fit (blurred background) or Fill (center crop). Under **All captions**, click the font name to compare Persian samples. Click the color swatch to open the picker, choose a hue, then drag in the color field. You can also enter a six-digit hex color such as `#2ED1AC` or select white or gold. Once captions are ready, open **Settings** above the transcript to change the spoken language or models, or to generate captions again.
-   Drag a visible caption on the video to move **all captions**. Grabbing a caption pauses playback. Under **Position**, choose top, middle or bottom, or adjust **X** and **Y** in 1% steps. The coordinates measure the caption center from the left (20–80%) and top (15–85%). The reset arrow restores X 50% and Y 75%. Outside Edit mode, the app saves the position immediately and reuses it for future videos.
-4. Click **Download & generate** or **Generate captions** if everything is installed. Play, pause, mute and click the timeline to seek. Click a caption once to jump to its start. To seek with the keyboard, tab to **Playback position**. Use the arrow keys to move one second or Home and End to jump to either end. Outside Edit mode, Page Up and Page Down jump to the previous and next caption starts. Double-click a caption or use its **Edit caption** pencil to pause playback and open a right-to-left field next to the video. The pencil appears on the active row, on hover and when you tab to it. The frame updates after you pause typing. Press Enter for a new line. An empty caption hides that line.
-   While editing, **Apply** (Ctrl+Enter) keeps the text for this caption and saves the position for all captions. **Cancel** (Esc) restores both. If a caption reaches the frame edge, shorten it or move it and check other long captions before exporting. Use **Expand preview** beside the playback controls for a larger view. **Back to editor** or Esc returns to the transcript or open draft. Pressing Esc again in the editor cancels that draft.
-5. **Export MP4** burns the captions into a new 1080 × 1920 H.264 video with AAC audio. **Save SRT** writes UTF-8 subtitles. Captions use Persian digits (۰۱۲۳۴۵۶۷۸۹). SRT cue numbers and timecodes use standard ASCII digits. SRT does not store the video styling or placement. Choose unused filenames. The app asks before closing with unsaved caption edits. A successful MP4 or SRT export clears that warning. Blank lines inside a caption are skipped in SRT because they separate cues.
+> The [v0.3.1 release](https://github.com/franklinfarahani/motarjem/blob/v0.3.1/README.md) predates the native caption engine. For this editor, [build from source](#development) or use a release that includes `caption.zip`.
 
-## App updates
+1. **Open a video.** Drop a video into the editor. Choose **Download FFmpeg** if prompted. Motarjem listens to the first audio track.
+2. **Choose the spoken language.** Select **Farsi** for Persian speech to skip the translator download. Choose **English** for English narration or **Auto-detect** for other languages. Pick a [quality preset](#local-models).
+3. **Generate captions.** Check the total download size. Select **Show download details** for a breakdown. Choose **Download & generate**, or **Generate captions** if everything is installed.
+4. **Review the transcript.** Click a line to jump to its start. Double-click to pause and edit right to left. Press **Ctrl+Enter** to apply the change. Drag a caption in the preview to move **all captions**.
 
-While this repository is private, each tester needs read access and [GitHub CLI](https://cli.github.com/) installed for Windows in its standard location. Run `gh auth login` for github.com once on each PC. The updater uses that session through the CLI. Once releases are public, the same app downloads them without signing in.
+| Choose | What you get |
+| --- | --- |
+| **Export MP4** | A 1080 × 1920 H.264 video with burned-in captions and AAC audio. |
+| **Save SRT** | A UTF-8 subtitle file with text and timings. The player controls styling and placement. |
 
-The Windows release checks GitHub for updates on startup. Use the circled arrow beside the zoom controls to check again. When highlighted, hover for the version and download size. Click to download, then click again to confirm installation and restart. Export any edits first. Restarting closes the current session. Cancelling the download or closing the app before installing leaves the current version in place.
+**Export before closing.** Motarjem doesn’t save projects or reopen SRT files. Choose a new filename for each export. A successful export clears the unsaved edits warning.
 
-Keep the portable app in a writable folder. Updates replace the executable and leave the previous version beside it as `Motarjem.exe.previous`. Models, tools and preferences stay in local app data. If a new build fails to open, close Motarjem and restore the previous executable. Local builds without a configured release feed omit the update button.
+<details>
+<summary><strong>Keyboard shortcuts and playback</strong></summary>
+
+| Action | Shortcut |
+| --- | --- |
+| Previous or next caption, outside Edit mode | Page Up / Page Down |
+| Seek one second with **Playback position** focused | ← / → |
+| Jump to the start or end with **Playback position** focused | Home / End |
+| Insert a line break while editing | Enter |
+| Apply text and position | Ctrl+Enter |
+| Leave expanded preview, then cancel an open draft | Esc, then Esc again |
+| Zoom out, zoom in or reset the interface | Ctrl+− / Ctrl++ / Ctrl+0 |
+
+Use **Expand preview** beside the playback controls to check longer lines. The preview plays at reduced resolution and 24 fps. You can edit the text and placement, but you can’t change timecodes or trim clips. Click the timeline to seek or press Tab to focus **Playback position**.
+
+The pencil on a caption opens the same editor as a double-click. Clear the text to hide that caption. **Apply** saves the text for one caption and the position for all of them. **Cancel** restores both. SRT files omit blank lines inside a caption and use ASCII digits for cue numbers and timecodes. Caption text uses Persian digits (۰۱۲۳۴۵۶۷۸۹).
+
+</details>
+
+<details>
+<summary><strong>Framing, fonts and caption placement</strong></summary>
+
+- **Frame** controls how the video fits the 9:16 canvas. **Fit** keeps the whole picture over a blurred background. **Fill** crops the edges around the center.
+- **All captions** lets you compare 56 font families using «سلام، چطوری؟ — ۱۲۳۴» even offline. Noto Sans Arabic ships with the app. Download other fonts individually. Open the color swatch to pick a color or enter a six-digit hex value such as `#2ED1AC`.
+- **Position** sets the center of every caption. Dragging pauses playback. Pick top, middle or bottom, or adjust X (20–80% from the left) and Y (15–85% from the top) in 1% steps. Reset returns to X 50%, Y 75%. Outside Edit mode, Motarjem saves the position immediately for future videos.
+
+If a line reaches the edge, shorten it or move the captions and check other long lines. Alkalami and Ruwudu use Noto for words containing چ. FFmpeg renders a single outline color, so decorative font variants can look similar.
+
+</details>
+
+<details>
+<summary><strong>Language, appearance and troubleshooting</strong></summary>
+
+Use **فارسی** or **English** in the header to switch the interface language. The sun and moon switch themes. A Windows contrast theme takes precedence while active. Exported captions keep their chosen colors.
+
+Double-click the title bar to maximize or restore the window. The footer controls scale the interface from 80% to 150%. Click the percentage to reset. Motarjem remembers the theme, language, zoom, caption position, font and models on this PC.
+
+You can preview a silent video, but caption generation needs speech. If the video won't open, check **Details** or select **Choose another video**. To change the spoken language or regenerate captions, open **Settings** above the transcript. Export edits you want to keep before replacing the transcript.
+
+</details>
+
+<div dir="rtl" lang="fa">
+
+## فارسی
+
+برای تغییر زبان برنامه، در نوار بالا «فارسی» را انتخاب کنید. ویدیو و متن زیرنویس روی رایانهٔ شما می‌مانند. پس از نصب ابزارها و مدل‌ها می‌توانید بدون اینترنت هم زیرنویس بسازید.
+
+۱. ویدیو را داخل برنامه بکشید. اگر زبان گفتار فارسی است، «فارسی» را انتخاب کنید تا نیازی به دانلود مدل ترجمه نباشد.
+
+۲. کیفیت را انتخاب کنید و روی «دانلود و ساخت زیرنویس» بزنید. اگر مدل‌ها از قبل نصب شده‌اند، «ساخت زیرنویس» را بزنید.
+
+۳. برای ویرایش، روی متن زیرنویس دوبار کلیک کنید و پس از اصلاح متن، «اعمال» را بزنید. با جابه‌جا کردن یک زیرنویس در پیش‌نمایش، جای همهٔ زیرنویس‌ها تغییر می‌کند.
+
+۴. پیش از بستن برنامه، برای ذخیرهٔ ویدیو با زیرنویس چسبیده «خروجی MP4» و برای دریافت فایل جداگانهٔ زیرنویس «ذخیرهٔ SRT» را انتخاب کنید.
+
+</div>
+
+<details>
+<summary dir="rtl" lang="fa">نمای برنامه به فارسی</summary>
+
+<img src="assets/editor-fa.png" width="100%" alt="نمای ویرایش زیرنویس فارسی در حالت روشن با فهرست زمان‌بندی و تنظیمات قلم و موقعیت">
+
+</details>
 
 ## Local models
 
-Choose the spoken language first. Pick **Lightweight**, **Balanced**, or **High quality** to see the model names and the remaining download size. The buttons change your selection immediately. Downloads start when you choose **Download & generate**. To mix models, open **Downloads** and choose **Models**. Existing preferences carry over.
+For a first pass at Persian speech, try **Farsi → Balanced**. The Taraneh Base download is 292 MB. **Lightweight** cuts that to 67 MB and leaves out punctuation.
 
 | Spoken language | Lightweight | Balanced | High quality |
 | --- | --- | --- | --- |
-| English | Tiny.en + Argos | Base.en + Marian | Small.en + MADLAD |
 | Farsi | Vosk Persian Small | Taraneh Base | Whisper Turbo Persian |
+| English | Tiny.en + Argos | Base.en + Marian | Small.en + MADLAD |
 | Auto-detect | Tiny + Argos | Base + M2M100 | Small + MADLAD |
 
-English uses the general choices until you select a separate English model or translator. Selecting an English-only or Farsi-only model in Downloads also selects that spoken language. Auto-detect always starts with a multilingual speech model. Turn off **Persian specialist** to use that model for Farsi too.
+**Auto-detect** downloads a multilingual speech model and a translator if needed. If it detects Farsi, it skips translation and uses the Persian specialist when installed and enabled.
 
-Sizes below cover each model download. When Taraneh or HPLT needs the caption tool, Downloads includes the tool in the total. Both models convert to INT8 on this PC during installation. For an offline import, install **Caption engine** from **Tools** first and choose the folder with the original model files. Vosk needs both the [model archive](https://alphacephei.com/vosk/models/vosk-model-small-fa-0.42.zip) and the [Windows x64 wheel](https://pypi.org/project/vosk/0.3.45/#files) in one folder.
+Motarjem translates whole phrases for context, so the timing of individual lines can be approximate. Check names and line breaks, especially when speakers switch languages or music covers their voices.
 
-| Choice | Download | When to use it |
+<details>
+<summary><strong>Speech models, translators and download sizes</strong></summary>
+
+Use **Downloads → Models** to mix models. English uses the general settings until you choose a separate English model or translator. An English-only or Farsi-only speech model also selects that language. Turn off **Persian specialist** to use the general model for Farsi.
+
+These sizes cover the model packages. The app adds any missing tools to the total and counts each dependency once. You can cancel a download. Installed files may take more space.
+
+| Speech model | Download | Best fit |
 | --- | ---: | --- |
-| [Whisper Tiny](https://huggingface.co/Systran/faster-whisper-tiny) | 78 MB | Smallest multilingual model |
-| [Whisper Small](https://huggingface.co/Systran/faster-whisper-small) | 486 MB | Recommended general speech model and language detector |
-| [Whisper Base](https://huggingface.co/Systran/faster-whisper-base) | 148 MB | Faster general speech model for smaller PCs |
+| [Vosk Persian Small 0.42](https://alphacephei.com/vosk/models) | 67 MB | Farsi without automatic punctuation. Includes the Vosk runtime |
+| [Taraneh Base](https://huggingface.co/areffarhadi/Taraneh-WBase) | 292 MB | Farsi on smaller PCs. Check the last words of each clip |
+| [Whisper Turbo Persian](https://huggingface.co/MohammadBeigi/faster-whisper-large-v3-turbo-persian-int8) | 819 MB | High quality Farsi transcription |
 | [Whisper Tiny.en](https://huggingface.co/Systran/faster-whisper-tiny.en) | 78 MB | Clear English speech on older PCs |
 | [Whisper Base.en](https://huggingface.co/Systran/faster-whisper-base.en) | 148 MB | Everyday English narration |
-| [Whisper Small.en](https://huggingface.co/Systran/faster-whisper-small.en) | 486 MB | High quality preset for English narration |
-| [Vosk Persian Small 0.42](https://alphacephei.com/vosk/models) | 67 MB | Farsi speech without automatic punctuation. Includes the Vosk runtime |
-| [Taraneh Base](https://huggingface.co/areffarhadi/Taraneh-WBase) | 292 MB | Smaller Whisper model for Farsi. Check the words at the ends of clips |
-| [Whisper Turbo Persian](https://huggingface.co/MohammadBeigi/faster-whisper-large-v3-turbo-persian-int8) | 819 MB | Recommended for spoken Farsi. The Persian specialist switch lets you use the general model instead |
+| [Whisper Small.en](https://huggingface.co/Systran/faster-whisper-small.en) | 486 MB | High quality English transcription |
+| [Whisper Tiny](https://huggingface.co/Systran/faster-whisper-tiny) | 78 MB | Smallest multilingual download |
+| [Whisper Base](https://huggingface.co/Systran/faster-whisper-base) | 148 MB | Multilingual speech on smaller PCs |
+| [Whisper Small](https://huggingface.co/Systran/faster-whisper-small) | 486 MB | General speech and language detection |
+
+| Translator | Download | How it translates |
+| --- | ---: | --- |
+| [Argos English to Persian 1.5](https://github.com/argosopentech/argospm-index) | 124 MB | Through English, with lower memory use |
 | [Marian EN → FA](https://huggingface.co/omid1989ahmadi/marian-en-fa) | 120 MB | Conversational subtitles through English |
 | [HPLT + OPUS](https://huggingface.co/HPLT/translate-en-fa-v2.0-hplt_opus) | 309 MB | General text through English |
-| [M2M100 418M](https://huggingface.co/mydubber-org/m2m100-418M-ct2-int8) | 496 MB | Direct translation for supported languages. Other languages go through English |
-| [MADLAD-400 3B INT8](https://huggingface.co/Nextcloud-AI/madlad400-3b-mt-ct2-int8) | 2.96 GB | Recommended for translation quality. Translates the detected language directly into Farsi |
-| [Argos English to Persian 1.5](https://github.com/argosopentech/argospm-index) | 124 MB | Lower memory use. Other languages go through English |
+| [M2M100 418M](https://huggingface.co/mydubber-org/m2m100-418M-ct2-int8) | 496 MB | Directly for supported languages, otherwise through English |
+| [MADLAD-400 3B INT8](https://huggingface.co/Nextcloud-AI/madlad400-3b-mt-ct2-int8) | 2.96 GB | Directly from the detected language into Farsi |
 
-Auto-detect prepares the general speech model and translator. When it detects Farsi it skips translation and uses the specialist if enabled and installed. The English and Farsi selections force the spoken language. Review translations and names before publishing. The app translates longer phrases for context, so timings for individual lines within a translated phrase are approximate. Mixed languages, background music and unclear speech can reduce accuracy. The player uses the first audio track and a reduced-resolution 24 fps preview. It does not edit timecodes, trim clips, import SRTs or save projects.
+</details>
 
-The separate caption engine download contains the Rust worker, CTranslate2 4.9.3, ONNX Runtime 1.32.0 and Silero voice detection. It uses CPU INT8 inference and reuses the active models while memory is available. The worker exits after 90 seconds of inactivity. For offline installation, place the matching release’s `caption.zip` beside `Motarjem.exe` before installing the engine. The app reuses FFmpeg and FFprobe on PATH when available. Otherwise download the Windows [FFmpeg essentials build](https://www.gyan.dev/ffmpeg/builds/) from Tools. FFmpeg must support libass and libx264.
+### Offline installation
 
-The app downloads only requested packages and dependencies. Downloads use Windows curl, with SHA-256 and size checks against embedded manifests. No media or transcript is sent to a service. After setup the selected workflow works offline. Files and preferences live under `%LOCALAPPDATA%\Motarjem\v2`. Remove downloaded items from their tab. **Import folder** copies and verifies matching model files from a folder. For Argos, use **Import file** and choose the `.argosmodel` or `.zip` archive. For an old full bundle, use its models folder for Whisper Small and its models/persian folder for the specialist.
+1. **Video tools.** Put FFmpeg and FFprobe on `PATH`. FFmpeg needs libass and libx264. The [Windows essentials build](https://www.gyan.dev/ffmpeg/builds/) is also available under **Downloads → Tools** when online.
+2. **Caption engine.** Place the matching `caption.zip` beside `Motarjem.exe` and install **Caption engine** from **Downloads → Tools**. Use both files from the same release or local build. Leave the ZIP intact.
+3. **Models.** In **Downloads → Models**, choose **Import folder** for each model, or **Import file** for Argos. Motarjem verifies the files and copies them into its local library.
 
-After upgrading, install **Caption engine** from **Downloads → Tools**. If Motarjem recognizes its previous Python runtime, **Old Python runtime → Remove folder** lets you delete that entire runtime folder after confirmation. Your models and preferences stay in place. Keep the old runtime if you still use an older version of Motarjem.
+<details>
+<summary><strong>Import formats, storage and upgrades</strong></summary>
 
-## Fonts and credits
+| Package | What to select |
+| --- | --- |
+| Argos | Select the `.argosmodel` or `.zip` archive. |
+| Vosk | One folder containing the [model ZIP](https://alphacephei.com/vosk/models/vosk-model-small-fa-0.42.zip) and [Windows x64 wheel](https://pypi.org/project/vosk/0.3.45/#files). |
+| Taraneh or HPLT | The original model folder. Install the caption engine first so it can convert the weights to INT8 locally. |
+| Previous full bundle | Select `models` for Whisper Small and `models/persian` for the Persian specialist. |
 
-The English and multilingual Whisper weights come from OpenAI via SYSTRAN. Taraneh Base is Aref Farhadipour's adaptation of Whisper Base. Both use the [Whisper MIT license](https://github.com/openai/whisper/blob/main/LICENSE). Vosk Persian Small 0.42 and the Vosk runtime use Apache 2.0. The HPLT project provides the English to Persian model under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Motarjem quantizes Taraneh and HPLT locally. The Marian ONNX export comes from [omid1989ahmadi](https://huggingface.co/omid1989ahmadi/marian-en-fa). MyDubber provides the INT8 conversion of [Meta's M2M100](https://huggingface.co/facebook/m2m100_418M).
+The app stores packages and preferences in `%LOCALAPPDATA%\Motarjem\v2`. Search **Models**, **Fonts** or **Tools** in **Downloads**, filter installed items and remove packages from their tab. Downloads use Windows curl and check file sizes and SHA-256 hashes against the bundled manifests.
 
-[Inter](https://github.com/rsms/inter) ships with the English interface under the SIL Open Font License. Noto Sans Arabic is the default caption font. Download any of the other 55 families individually from the [Google Fonts](https://github.com/google/fonts) catalog. Every row shows «سلام، چطوری؟ — ۱۲۳۴» in that font, even offline and before installation. The app loads these small previews when you open the Fonts tab. Alkalami and Ruwudu use Noto for words containing چ. FFmpeg uses a single outline color, so color and decorative variants can look alike. The transcript and Farsi interface retain Noto for readability.
+When upgrading from a Python-based build, install **Caption engine** first. If Motarjem finds its old runtime, **Old Python runtime → Remove folder** deletes that whole folder after confirmation. Models and preferences stay in place. Keep the runtime if you still use the older app.
 
-The Persian speech model uses [Givia's fine-tune](https://huggingface.co/givia/whisper-large-v3-turbo-persian) converted to INT8 by MohammadBeigi under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Weights are unchanged. The MADLAD-400 conversion is by Nextcloud AI. See the linked model cards, bundled Noto license and tool license files for credits.
+</details>
+
+## App updates
+
+Release builds check GitHub at startup. For private releases, you need repository access. Install [GitHub CLI](https://cli.github.com/) in its standard Windows location and run `gh auth login` for github.com on each PC. Motarjem uses that session to fetch private updates and the caption engine. Public releases need no sign-in.
+
+Use the arrow beside the zoom controls to check again. Hover over a highlighted arrow for the version and size. Click to download. **Export your edits** before clicking again to install and restart.
+
+Cancelling the download leaves your current version in place. If an update won't start, close Motarjem and restore `Motarjem.exe.previous` as `Motarjem.exe`. Local builds without a release feed omit the update button.
 
 ## Development
 
-Use Rust MSVC (tested on 1.95.0), Visual Studio C++ Build Tools and a Windows SDK. Run the packaging script with PowerShell 7 on Windows x64. It builds a separate `dist/caption.zip` and pins its SHA-256 and size in the desktop build. No speech or translation weights are bundled. A plain Cargo build without a prepared worker supports editing only. After changing worker code, rerun the script before testing the desktop app.
+Motarjem uses Rust, GPUI 0.2.2 and gpui-component 0.5.1. A separate Rust worker runs speech recognition and translation on the CPU. It keeps active models in memory and exits after 90 seconds of inactivity.
 
-Keep `vcruntime140.dll` beside the portable executable. The engine archive carries its own x64 Visual C++ runtime files for offline use. Packaging copies these files from the Visual Studio installation. Check your license and [Microsoft’s redistribution list](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution#visual-c-runtime-files) before distributing a build. Refresh the packaged DLLs when servicing the runtime.
+Install Rust MSVC (tested with 1.95.0), Visual Studio C++ Build Tools, a Windows SDK and PowerShell 7. Run these commands from the repository root on Windows x64.
 
-```text
+```powershell
 pwsh -NoProfile -File package.ps1
-$env:PATH = "$PWD/target/native/runtime;$env:PATH"
-cargo test --release --workspace --locked --manifest-path native/Cargo.toml
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test --release
+.\dist\Motarjem\Motarjem.exe
 ```
+
+The script builds and tests the worker before the desktop build records the engine archive’s size and SHA-256. It produces the portable folder in `dist/Motarjem` and the engine in `dist/caption.zip`. Model weights stay separate. Local builds can install the engine from `target/native/caption.zip`.
+
+**Rerun the packaging script after worker changes.** A desktop-only Cargo build can reuse a stale archive. Without a prepared archive, caption generation is unavailable.
 
 ### Source layout
 
-`src/main.rs` starts Studio. `src/lib.rs` exposes the library used by the app, examples and integration tests. For each Rust source directory, start with the matching module file. For example, `src/media.rs` declares the modules in `src/media/`.
+Start at `src/main.rs` for the app or `src/lib.rs` for the library shared with examples and integration tests. The [glossary](https://github.com/franklinfarahani/motarjem/blob/main/GLOSSARY.md) defines cues, drafts and download plans.
 
-| Area | Where to look |
+| Area | Entry points |
 | --- | --- |
-| Desktop app | `src/studio.rs` owns session state. `src/studio/` handles downloads, generation, playback, export and update prompts. |
-| Caption editing | `src/studio/editor/` contains the draft, text input and placement controls. Timeline rules live in `src/studio/playback/timeline.rs`. |
-| Views and Windows | `src/studio/view/` contains setup, preview, transcript and Persian text rendering. `src/studio/windows/` handles accessibility, dialogs, system colors and the title bar. |
-| Local packages | `src/library/` contains the model catalog, download planning, transfers and installation. |
-| Media | `src/media/` handles video probing, caption generation, playback decoding and subtitle formats. `src/media.rs` shares FFmpeg rendering between preview and export. |
-| Caption engine | `native/src/` runs speech and translation. `native/ct2/` bridges CTranslate2, `native/whisper/` handles audio features and alignment, `native/marian/` runs ONNX translation and `native/convert/` converts original checkpoints offline. |
-| App updates | `src/update.rs` verifies releases and replaces the executable. |
+| Studio | `src/studio.rs` owns session state. Workflows in `src/studio/` handle generation, playback, downloads and export. |
+| Editing | `src/studio/editor/` manages text, drafts and placement. `src/studio/playback/timeline.rs` selects the active cue. |
+| Interface | `src/studio/view/` renders the preview, Persian text and transcript. `src/studio/windows/` handles accessibility, dialogs, colors and the title bar. |
+| Packages | `src/library/` plans downloads, verifies files and installs models, fonts and tools. |
+| Media | `src/media.rs` shares FFmpeg rendering between preview and export. `src/media/` handles probing, decoding, caption generation and subtitle formats. |
+| Native worker | `native/src/` runs inference. `native/ct2/` bridges CTranslate2, `native/whisper/` handles audio and alignment, `native/marian/` runs ONNX translation and `native/convert/` converts checkpoints. |
+| Updates | `src/update.rs` verifies releases and replaces the executable. |
 
-### Publishing updates
+### Tests
 
-The Windows workflow uses GitHub Actions and publishes releases with the same visibility as the repository. Keep the same Ed25519 private key for every release. Restrict who can push release tags and change the workflow.
+Run both Cargo workspaces after packaging. The worker tests need the native DLLs on `PATH`.
 
-1. **Only for a new repository without an existing signing key**, from the repository root in Git Bash, generate a key with Node.js 22 and set the repository secret with the GitHub CLI. Use a private folder you control outside the checkout for the key file and keep a secure backup.
+```powershell
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --release --locked
 
-   ```text
-   node .github/release.mjs keygen > ../motarjem-signing-key.txt
-   gh secret set MOTARJEM_SIGNING_KEY < ../motarjem-signing-key.txt
-   ```
-
-   The key is a base64-encoded PKCS#8 Ed25519 private key. Replacing it breaks trust for existing installations.
-2. Set the stable version in Cargo.toml, run `cargo check` to refresh Cargo.lock, and commit and push both files with the code. Push a matching tag, for example `git tag v0.3.1` followed by `git push origin v0.3.1`. Ordinary branch pushes do not publish an update.
-3. The workflow embeds the repository and public key, tests the app, builds the portable ZIP, signs the version, target, size and SHA-256 digest, and verifies the manifest before publishing. Publish **caption.zip** as a separate asset of the same release. Distribute **Motarjem-windows-x64.zip** for the first installation. Users of older builds need this one manual upgrade.
-4. For each later release, increment the version and push its tag. Leave the release assets named `update.json` and `Motarjem.exe`. The app checks the signature and downloads the versioned executable over HTTPS. This signature covers the update mechanism and is separate from Windows Authenticode.
+$env:PATH = "$PWD/target/native/runtime;$env:PATH"
+cargo test --release --locked --manifest-path native/Cargo.toml --workspace
+```
 
 ### Test fixtures
 
-Run `cargo test --release --test catalog expanded_catalog -- --ignored --nocapture` to exercise the added models. It uses `target/sample.mp4` for English and `target/مثال فارسی.mp4` for Farsi. It imports original files from `target/catalog-check/<model ID>` when present and downloads missing packages into the test library otherwise. After staging the model packs in `target/test-library`, run `cargo test --release --locked --workspace --manifest-path native/Cargo.toml -- --ignored --test-threads=1` for the translator, conversion and tokenizer checks. Keep `target/native/runtime` on PATH for those tests. The converter comparisons also need the original packs in `target/catalog-check`.
+<details>
+<summary><strong>Playback, native rendering and Windows accessibility</strong></summary>
 
-The JSON manifests in `assets/` pin fonts and models. `native/dependencies.json` pins the upstream archives for the C++ headers, native DLLs and voice detector. The build extracts only the required files and notices. Large assets, test downloads and builds are excluded from Git.
+Set `MOTARJEM_SAMPLE` to the absolute path of a video with speech to exercise loading, playback and seeking. Use PowerShell 7.3 or newer for UI Automation. Put FFmpeg and FFprobe on `PATH` to include unreadable-video recovery.
 
-After building the release, run `pwsh -NoProfile -File tests/accessibility.ps1` with PowerShell 7.3 or newer to check Windows UI Automation in an isolated profile. The test opens Downloads, switches languages and, with FFmpeg and FFprobe on PATH, checks recovery from an unreadable video. Set `MOTARJEM_SAMPLE` to a local video to include slider and keyboard seeking.
+```powershell
+$env:MOTARJEM_SAMPLE = (Resolve-Path .\target\sample.mp4).Path
+cargo test --release --locked --bin motarjem render_windows_studio -- --ignored
+cargo build --release --locked
+pwsh -NoProfile -File tests/accessibility.ps1
+```
 
-Additional ignored tests cover network downloads, native GPUI rendering, playback, font coverage and translation. Run `cargo test --release downloads -- --ignored` first to stage the small test library. Set MOTARJEM_SAMPLE to a speech video with audio for the workflow and timed_preview tests. The Windows UI test cancels a close request with unsaved edits, cancels the native Open video dialog, then reopens it and loads the first frame when MOTARJEM_SAMPLE is set. The catalog integration tests require local fixtures at the paths in tests/catalog.rs. The FFmpeg archive test uses target/ffmpeg.zip.
+The rendering test checks unsaved edits and native file dialogs. The accessibility script uses an isolated profile. Check English and right-to-left Farsi, and compare the preview with the exported video after styling changes.
 
-To refresh the font samples after a catalog change, put the pinned TTFs in `target/fonts/<name>.ttf` and run `cargo run --release --example font_samples` with FFmpeg on PATH. Check the resulting sheet in `assets/font-samples.png` and update the manifest digest in the gallery test.
+</details>
+
+<details>
+<summary><strong>Model downloads, offline conversion and long Farsi audio</strong></summary>
+
+- **Playback and translation.** Run `cargo test --release --locked downloads -- --ignored` to populate a small library in `target/test-library`. Set `MOTARJEM_SAMPLE` for the `workflow` and `timed_preview` tests. The FFmpeg archive test reads `target/ffmpeg.zip`.
+- **Catalog.** Supply English speech in `target/sample.mp4` and Farsi in `target/مثال فارسی.mp4`. The expanded catalog test uses original packs from `target/catalog-check/<model ID>` when available and downloads missing packages into a separate library.
+- **Worker.** Stage all preset models and converted references in `target/test-library`, original Taraneh and HPLT packs in `target/catalog-check`, and a 41-second repeated Farsi clip in `target/catalog-check/long-fa.wav`. The preset assertions expect «سلام» for the English clip and «رنگین» for Farsi. Keep the native runtime on `PATH`.
+
+```powershell
+cargo test --release --locked --test catalog expanded_catalog -- --ignored --nocapture
+cargo test --release --locked --test native_worker -- --ignored --test-threads=1
+cargo test --release --locked --manifest-path native/Cargo.toml --workspace -- --ignored --test-threads=1
+```
+
+See `tests/catalog.rs` and `tests/native_worker.rs` for the full fixture list.
+
+</details>
+
+<details>
+<summary><strong>Offline font samples</strong></summary>
+
+The manifests in `assets/` pin the fonts and model files. To refresh the font gallery, place the pinned files in `target/fonts/<name>.ttf` and run `cargo run --release --example font_samples` with FFmpeg on `PATH`. Inspect `assets/font-samples.png` and update the manifest digest in the gallery test.
+
+</details>
+
+### Publishing updates
+
+<details>
+<summary><strong>Release tags, signing and distribution</strong></summary>
+
+The [Windows release workflow](https://github.com/franklinfarahani/motarjem/blob/main/.github/workflows/release.yml) publishes releases with the repository's visibility. Restrict who can push release tags or change the workflow. Keep the same Ed25519 key across releases. Replacing it breaks trust for existing installations.
+
+**Only for a new repository without a signing key**, use Node.js 22 and GitHub CLI in Git Bash from the repository root. Store the base64-encoded PKCS#8 key in a private folder outside the checkout and keep a secure backup.
+
+```bash
+node .github/release.mjs keygen > ../motarjem-signing-key.txt
+gh secret set MOTARJEM_SIGNING_KEY < ../motarjem-signing-key.txt
+```
+
+1. Set a new stable version in `Cargo.toml`. Run `cargo check` to refresh `Cargo.lock`, then commit and push both files with the code.
+2. Push a matching tag, for example `git tag v0.3.2` followed by `git push origin v0.3.2`. Ordinary branch pushes do not publish releases.
+3. The workflow embeds the repository and public key, tests both workspaces, signs the version, target, size and SHA-256 digest, then verifies the manifest with the client. This signature is separate from Windows Authenticode.
+4. Verify all four assets. First installations use `Motarjem-windows-x64.zip`. The engine ships separately as `caption.zip`. The updater needs `update.json` and `Motarjem.exe`. Builds that predate the updater need a manual upgrade.
+
+Packaging copies the Visual C++ runtime from Visual Studio into the portable folder and engine archive. Refresh the DLLs when servicing the runtime. Check your license and [Microsoft’s redistribution list](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution#visual-c-runtime-files) before distributing a build.
+
+</details>
+
+## Fonts and credits
+
+<details>
+<summary><strong>Typefaces, models and native dependencies</strong></summary>
+
+**Typefaces.** [Inter](https://github.com/rsms/inter) ships with the English interface under the SIL Open Font License. Noto Sans Arabic is the default caption font and stays in use for the transcript and Farsi interface. The other 55 families come from [Google Fonts](https://github.com/google/fonts). The portable folder includes both bundled font licenses.
+
+**Speech.** OpenAI's English and multilingual Whisper weights come through SYSTRAN. Aref Farhadipour adapted Whisper Base for Taraneh. Both use the [Whisper MIT license](https://github.com/openai/whisper/blob/main/LICENSE). MohammadBeigi converted [Givia's Persian fine-tune](https://huggingface.co/givia/whisper-large-v3-turbo-persian) to INT8 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Motarjem uses those weights unchanged. Vosk Persian Small 0.42 and its runtime use Apache 2.0.
+
+**Translation.** HPLT provides its English to Persian model under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Motarjem quantizes HPLT and Taraneh locally. The Marian ONNX export comes from omid1989ahmadi. MyDubber converted [Meta's M2M100](https://huggingface.co/facebook/m2m100_418M) to INT8. Nextcloud AI converted MADLAD-400. See the model cards under [Local models](#local-models) for details.
+
+**Caption engine.** The worker uses CTranslate2 4.9.3, ONNX Runtime 1.32.0 and Silero voice detection. `native/dependencies.json` pins the upstream archives. The build extracts the required headers, libraries, detector and license notices.
+
+</details>
+
+[Pillars of Creation](https://science.nasa.gov/asset/webb/pillars-of-creation-nircam-image/) by NASA, ESA, CSA and STScI. Image processing by Joseph DePasquale, Anton Koekemoer and Alyssa Pagan.

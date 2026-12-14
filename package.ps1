@@ -64,6 +64,8 @@ try {
         Copy-Item "$DesktopTarget/release/motarjem.exe" "$dest/Motarjem.exe"
     }
     Copy-Item assets/OFL.txt,assets/Inter-OFL.txt,README.md,"$runtime/vcruntime140.dll" -Destination $dest -Force
+    $readmeAssets = New-Item -ItemType Directory -Path (Join-Path $dest 'assets') -Force
+    Copy-Item -LiteralPath assets/motarjem.svg,assets/editor.png,assets/editor-fa.png -Destination $readmeAssets.FullName -Force
     Copy-Item target/native/caption.zip dist/caption.zip -Force
     Write-Output "$dest/Motarjem.exe"
 } finally { Pop-Location }
