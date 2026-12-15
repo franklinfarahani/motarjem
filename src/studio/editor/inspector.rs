@@ -1,5 +1,8 @@
+mod appearance;
 mod fill;
+mod sliders;
 pub(in crate::studio) use fill::FillPicker;
+pub(in crate::studio) use sliders::Sliders;
 
 use super::draft;
 use crate::studio::{
@@ -94,6 +97,7 @@ impl Studio {
             font: self.prefs.font.clone(),
             crop: self.crop,
             color: self.fill.color(),
+            appearance: self.current_appearance(),
             caption_x,
             caption_y,
         }
@@ -148,18 +152,32 @@ impl Studio {
     }
 
     fn place(&mut self, x: u8, y: u8, cx: &mut Context<Self>) {
+        self.apply_position((x, y), false, cx);
+    }
+
+    fn reset_position(&mut self, cx: &mut Context<Self>) {
+        self.apply_position((50, 75), self.draft.is_none(), cx);
+    }
+
+    fn apply_position(&mut self, position: (u8, u8), reset_layout: bool, cx: &mut Context<Self>) {
         cx.notify();
-        if (x, y) == self.placement(cx) {
+        if position != self.placement(cx) {
+            if let Some(input) = &self.draft {
+                input.update(cx, |input, _| input.draft.position = position);
+            } else {
+                if let Err(error) = draft::save_position(&self.db, &mut self.prefs, position) {
+                    self.position_error(error);
+                    return;
+                }
+                self.position_saved();
+            }
+        } else if !reset_layout {
             return;
         }
-        if let Some(input) = &self.draft {
-            input.update(cx, |input, _| input.draft.position = (x, y));
-        } else {
-            if let Err(error) = draft::save_position(&self.db, &mut self.prefs, (x, y)) {
-                self.position_error(error);
-                return;
-            }
-            self.position_saved();
+        if reset_layout {
+            let defaults = media::Appearance::default();
+            self.appearance.alignment = defaults.alignment;
+            self.appearance.max_width = defaults.max_width;
         }
         if self.video.is_some() && (self.timeline.selected().is_some() || self.playing.is_some()) {
             self.preview(cx);
@@ -189,20 +207,20 @@ impl Studio {
             );
             let [l, t, a, b] = layer.bounds;
             [l + dx, t + dy, a, b]
-        } else if self.draft.is_none()
-            && self.frame.is_some()
-            && self
-                .timeline
-                .selected()
-                .is_some_and(|i| !self.cues[i].text.trim().is_empty())
-        {
+        } else if self.draft.is_none() {
             // Playing frames already contain libass text. Pause on grab and
             // replace the frame with the independently movable layer.
-            [x - 0.42, y - 0.07, 0.84, 0.14]
+            let region = self.appearance.wrap_region(anchor.0);
+            [
+                region.start as f32 / 1080.,
+                y - 0.07,
+                region.len() as f32 / 1080.,
+                0.14,
+            ]
         } else {
             return screen;
         };
-        if self.busy && self.draft.is_none() {
+        if self.position_disabled(cx) {
             return screen;
         }
         let dragging = self.drag.is_some();
@@ -245,7 +263,40 @@ impl Studio {
 }
 
 impl Studio {
+    // Playing frames contain the captions already, so an overlay isn't required.
+    fn inspector_disabled(&self) -> bool {
+        self.busy
+            || self.frame.is_none()
+            || self
+                .timeline
+                .selected()
+                .and_then(|index| self.cues.get(index))
+                .is_none_or(|cue| cue.text.trim().is_empty())
+    }
+
+    fn position_disabled(&self, cx: &App) -> bool {
+        match &self.draft {
+            Some(input) => self.frame.is_none() || input.read(cx).value().trim().is_empty(),
+            None => self.inspector_disabled(),
+        }
+    }
+
     fn tool(
+        &self,
+        id: &'static str,
+        tip: &'static str,
+        selected: bool,
+        cx: &App,
+    ) -> accessibility::Control {
+        self.toolbar_button(id, tip, selected, cx)
+            .disabled(self.inspector_disabled())
+    }
+
+    fn toolbar_button_size(&self) -> f32 {
+        (26. * self.scale()).clamp(24., 34.)
+    }
+
+    fn toolbar_button(
         &self,
         id: &'static str,
         tip: &'static str,
@@ -278,9 +329,14 @@ impl Studio {
                     .active(rgb(palette.pressed(selected)).into()),
             )
             .rounded(px(6.))
-            .size(px((26. * self.scale()).clamp(24., 34.)))
+            .size(px(self.toolbar_button_size()))
             .p_0()
-            .disabled(self.busy)
+    }
+
+    fn inspector_label(&self, label: &'static str) -> Div {
+        h_flex()
+            .when(self.prefs.fa, |v| v.flex_row_reverse())
+            .child(self.text(label, 12., colors().soft, 218.))
     }
 
     fn segment(&self) -> Div {
@@ -319,7 +375,7 @@ impl Studio {
         let step = |id, tip, icon, at| {
             self.tool(id, tip, false, cx)
                 .icon(icon)
-                .disabled((self.busy && self.draft.is_none()) || value == at)
+                .disabled(self.position_disabled(cx) || value == at)
                 .on_click(cx.listener(move |s, _, _, cx| {
                     if horizontal {
                         s.place(at, y, cx)
@@ -347,67 +403,40 @@ impl Studio {
             .child(step(plus, more, IconName::Plus, (value + 1).min(hi)))
     }
 
-    pub(in crate::studio) fn playback(&self, narrow: bool, cx: &Context<Self>) -> Div {
-        let frac = (self.timeline.position() as f32 / self.timeline.duration().max(1) as f32)
-            .clamp(0., 1.);
+    const PLAYBACK_GAP: f32 = 4.;
+
+    fn clock_size(&self) -> Pixels {
+        px((12. * self.scale()).min(17.))
+    }
+
+    pub(in crate::studio) fn playback_min_size(&self, window: &Window) -> Size<f32> {
+        // Reserve both timestamps at the duration's digit count so seeking never resizes the pane.
+        let end = clock(self.timeline.duration()).replace(|c: char| c.is_ascii_digit(), "0");
+        let text = self.number(&format!("{end} / {end}"));
+        let run = window.text_style().to_run(text.len());
+        let line = window
+            .text_system()
+            .shape_line(text.into(), self.clock_size(), &[run], None);
+        let button = self.toolbar_button_size();
+        size(
+            f32::from(line.width).ceil() + 2. * (button + 8.),
+            self.slider_height() + Self::PLAYBACK_GAP + button,
+        )
+    }
+
+    pub(in crate::studio) fn playback(&self, cx: &Context<Self>) -> Div {
         let playing = self.playing.is_some();
 
         v_flex()
             .w_full()
-            .gap(px(4.))
+            .gap(px(Self::PLAYBACK_GAP))
             .child(
                 self.access
                     .expose(
                         "seek",
                         accesskit::Role::Slider,
                         self.tr("Playback position", "موقعیت پخش"),
-                        div()
-                            .id("seek")
-                            .when(!self.busy && self.timeline.duration() > 0, |v| {
-                                v.track_focus(&self.seek_focus).cursor_pointer()
-                            })
-                            .border_1()
-                            .border_color(transparent_black())
-                            .rounded_md()
-                            .focus(|v| v.border_color(rgb(colors().focus)))
-                            .h(px(26.))
-                            .px(px(7.))
-                            .flex()
-                            .items_center()
-                            .child(
-                                div()
-                                    .id("seek-track")
-                                    .track_scroll(&self.seek_track)
-                                    .relative()
-                                    .h(px(4.))
-                                    .w_full()
-                                    .rounded_full()
-                                    .bg(rgb(colors().track))
-                                    .child(
-                                        div()
-                                            .h_full()
-                                            .w(relative(frac))
-                                            .rounded_full()
-                                            .bg(colors().progress()),
-                                    )
-                                    .child(
-                                        svg()
-                                            .path("diamond.svg")
-                                            .absolute()
-                                            .left(relative(frac))
-                                            .ml(px(-7.))
-                                            .top(px(-5.))
-                                            .size(px(14.))
-                                            .text_color(rgb(colors().focus)),
-                                    ),
-                            )
-                            .on_click(cx.listener(|s, e: &ClickEvent, _, cx| {
-                                let bounds = s.seek_track.bounds();
-                                let ratio = (f32::from(e.position().x - bounds.origin.x)
-                                    / f32::from(bounds.size.width).max(1.))
-                                .clamp(0., 1.);
-                                s.seek((ratio * s.timeline.duration() as f32) as u64, cx);
-                            })),
+                        self.seek_bar(cx),
                     )
                     .slider(self, cx),
             )
@@ -417,7 +446,7 @@ impl Studio {
                     .w_full()
                     .when(self.prefs.fa, |v| v.flex_row_reverse())
                     .child(
-                        self.tool(
+                        self.toolbar_button(
                             "play",
                             if playing {
                                 self.tr("Pause", "مکث")
@@ -433,19 +462,16 @@ impl Studio {
                     )
                     .child(
                         div()
-                            .text_size(px(if narrow {
-                                (12. * self.scale()).min(17.)
-                            } else {
-                                12. * self.scale()
-                            }))
+                            .text_size(self.clock_size())
+                            .whitespace_nowrap()
                             .child(self.number(&format!(
                                 "{} / {}",
-                                clock(self.timeline.position()),
+                                clock(self.playback_position()),
                                 clock(self.timeline.duration())
                             ))),
                     )
                     .child(
-                        self.tool(
+                        self.toolbar_button(
                             "mute",
                             if self.mute {
                                 self.tr("Unmute", "وصل صدا")
@@ -455,6 +481,7 @@ impl Studio {
                             false,
                             cx,
                         )
+                        .disabled(self.busy)
                         .icon(Icon::default().path(if self.mute {
                             "mute.svg"
                         } else {
@@ -468,46 +495,11 @@ impl Studio {
                             }
                             cx.notify()
                         })),
-                    )
-                    .when(!self.expanded, |v| {
-                        v.child(
-                            self.tool(
-                                "expand-preview",
-                                self.tr("Expand preview", "بزرگ‌نمایی پیش‌نمایش"),
-                                false,
-                                cx,
-                            )
-                            .disabled(false)
-                            .icon(IconName::Maximize)
-                            .on_click(cx.listener(|s, _, w, cx| s.toggle_preview(w, cx))),
-                        )
-                    }),
+                    ),
             )
     }
 
     pub(in crate::studio) fn inspector(&self, width: f32, cx: &Context<Self>) -> Div {
-        let option_icon = |path, active| {
-            div()
-                .relative()
-                .flex()
-                .child(Icon::default().path(path).small())
-                .when(active, |v| {
-                    v.child(
-                        div()
-                            .absolute()
-                            .right(px(-4.))
-                            .bottom(px(-4.))
-                            .flex()
-                            .rounded_full()
-                            .bg(rgb(colors().on_selected))
-                            .child(
-                                Icon::new(IconName::Check)
-                                    .size(px(11.))
-                                    .text_color(rgb(colors().selected)),
-                            ),
-                    )
-                })
-        };
         let mut frames = self.segment().when(self.prefs.fa, |v| v.flex_row_reverse());
         for (id, label, tip, crop) in [
             (
@@ -561,9 +553,9 @@ impl Studio {
             align = align.child(
                 self.tool(id, tip, active, cx)
                     .checked(active)
-                    .disabled(self.busy && self.draft.is_none())
+                    .disabled(self.position_disabled(cx))
                     .flex_1()
-                    .child(option_icon(id, active))
+                    .icon(Icon::default().path(id))
                     .on_click(cx.listener(move |s, _, _, cx| s.place(s.placement(cx).0, y, cx))),
             );
         }
@@ -577,9 +569,9 @@ impl Studio {
                 false,
                 cx,
             )
-            .disabled(self.busy && self.draft.is_none())
+            .disabled(self.position_disabled(cx))
             .icon(IconName::Undo2)
-            .on_click(cx.listener(|s, _, _, cx| s.place(50, 75, cx)));
+            .on_click(cx.listener(|s, _, _, cx| s.reset_position(cx)));
         let title = |id: &'static str, label: &'static str| {
             h_flex()
                 .justify_between()
@@ -606,7 +598,7 @@ impl Studio {
                 self.tr("Choose caption font", "انتخاب قلم زیرنویس"),
                 self.prefs.font
             ))
-            .disabled(self.busy)
+            .disabled(self.inspector_disabled())
             .child(
                 h_flex()
                     .w(px(width - 48.))
@@ -649,6 +641,12 @@ impl Studio {
                     .child(frames),
             ),
             (
+                "preset-tools",
+                section()
+                    .child(title("preset-heading", self.tr("Presets", "پیش‌تنظیم‌ها")))
+                    .child(self.presets(width, cx)),
+            ),
+            (
                 "caption-tools",
                 section()
                     .child(title(
@@ -656,19 +654,44 @@ impl Studio {
                         self.tr("All captions", "همهٔ زیرنویس‌ها"),
                     ))
                     .child(font)
-                    .child(self.fill_picker(cx)),
+                    .child(self.typography(cx))
+                    .child(self.fill_picker(cx))
+                    .child(self.digits_toggle(width, cx)),
+            ),
+            (
+                "effect-tools",
+                section()
+                    .child(title(
+                        "effect-heading",
+                        self.tr("Outline & Box", "حاشیه و پس‌زمینه"),
+                    ))
+                    .child(self.effects(cx)),
             ),
             (
                 "position-tools",
                 section()
                     .child(title("position-heading", self.tr("Position", "موقعیت")).child(reset))
+                    .child(self.inspector_label(self.tr("Vertical position", "موقعیت عمودی")))
                     .child(align)
-                    .child(self.axis(true, cx))
-                    .child(self.axis(false, cx)),
+                    .child(if width >= 292. || self.prefs.zoom <= 90 {
+                        h_flex()
+                            .gap(px(6.))
+                            .child(self.axis(true, cx).flex_1())
+                            .child(self.axis(false, cx).flex_1())
+                    } else {
+                        v_flex()
+                            .gap(px(9.))
+                            .child(self.axis(true, cx))
+                            .child(self.axis(false, cx))
+                    })
+                    .child(self.text_layout(cx)),
             ),
         ];
         let list = v_flex()
             .id("inspector")
+            .when(self.inspector_disabled() && self.draft.is_none(), |v| {
+                v.opacity(0.6)
+            })
             .track_scroll(&self.inspector_scroll)
             .flex_1()
             .min_h_0()
@@ -761,13 +784,29 @@ impl Studio {
         assert!(self.error && self.busy && self.draft.is_some());
         assert_eq!(self.cues[0].text, "سلام دنیا");
         assert_eq!(self.caption_position(cx), (60, 50));
-        assert_eq!(input.read(cx).value(), "سلام ۱۲۳ 🌍");
+        assert_eq!(input.read(cx).value(), "سلام 123 🌍");
         self.db = db;
         self.finish_edit(true, cx);
-        assert_eq!(self.cues[0].text, "سلام ۱۲۳ 🌍");
+        assert_eq!(self.cues[0].text, "سلام 123 🌍");
         assert!(self.edited && !self.error);
         let saved = self.db.load();
         assert_eq!((saved.caption_x, saved.caption_y), (60, 50));
+
+        // A failed reset must not silently change what the next export will render.
+        self.appearance.alignment = media::Alignment::Right;
+        self.appearance.max_width = 55;
+        let original = self.appearance;
+        let db = self.db.clone();
+        self.db = Library(db.0.join("preferences.json"));
+        self.reset_position(cx);
+        assert!(self.error);
+        assert_eq!(self.placement(cx), (60, 50));
+        assert_eq!(self.appearance, original);
+        self.db = db;
+        self.reset_position(cx);
+        assert_eq!(self.placement(cx), (50, 75));
+        assert_eq!(self.appearance.alignment, media::Alignment::Center);
+        assert_eq!(self.appearance.max_width, 80);
         self.cues[0].text = "سلام دنیا".into();
         self.refresh_line(0, cx);
     }

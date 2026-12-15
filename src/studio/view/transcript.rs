@@ -70,12 +70,17 @@ impl Studio {
 
     fn cue_row(&mut self, i: usize, cx: &Context<Self>) -> AnyElement {
         let cue = &self.cues[i];
+        let display_text = if self.appearance.persian_digits {
+            motarjem::media::persian_digits(&cue.text)
+        } else {
+            cue.text.clone()
+        };
         let scale = self.scale();
         let cached = self.lines.entry(i).or_insert_with(|| {
             let (image, height) =
                 self.typesetter
                     .borrow_mut()
-                    .line(&cue.text, scale, self.line_width);
+                    .line(&display_text, scale, self.line_width);
             CachedLine {
                 image,
                 height,
@@ -93,7 +98,7 @@ impl Studio {
         let pencil = self
             .control(("edit", i))
             .tooltip(edit)
-            .describe(&format!("{} • {}", self.number(&clock(time)), cue.text))
+            .describe(&format!("{} • {}", self.number(&clock(time)), display_text))
             .icon(
                 Icon::default()
                     .path("pencil.svg")

@@ -32,11 +32,14 @@ Your video, audio and transcript stay on your PC. Once you have the tools and mo
 2. **Choose the spoken language.** Select **Farsi** for Persian speech to skip the translator download. Choose **English** for English narration or **Auto-detect** for other languages. Pick a [quality preset](#local-models).
 3. **Generate captions.** Check the total download size. Select **Show download details** for a breakdown. Choose **Download & generate**, or **Generate captions** if everything is installed.
 4. **Review the transcript.** Click a line to jump to its start. Double-click to pause and edit right to left. Press **Ctrl+Enter** to apply the change. Drag a caption in the preview to move **all captions**.
+5. **Style the captions.** The right sidebar appears when captions load. Click a nonempty line in the transcript to enable the controls. Choose a style under **Presets** or customize it under **All captions**, **Outline & Box** and **Position**.
 
 | Choose | What you get |
 | --- | --- |
 | **Export MP4** | A 1080 × 1920 H.264 video with burned-in captions and AAC audio. |
 | **Save SRT** | A UTF-8 subtitle file with text and timings. The player controls styling and placement. |
+
+The **Persian numerals (۱۲۳)** setting converts digits in the transcript, preview and both exports. Turn it off to keep the original digits. The text editor always shows the original digits.
 
 **Export before closing.** Motarjem doesn’t save projects or reopen SRT files. Choose a new filename for each export. A successful export clears the unsaved edits warning.
 
@@ -50,21 +53,23 @@ Your video, audio and transcript stay on your PC. Once you have the tools and mo
 | Jump to the start or end with **Playback position** focused | Home / End |
 | Insert a line break while editing | Enter |
 | Apply text and position | Ctrl+Enter |
-| Leave expanded preview, then cancel an open draft | Esc, then Esc again |
+| Cancel an open caption edit | Esc |
 | Zoom out, zoom in or reset the interface | Ctrl+− / Ctrl++ / Ctrl+0 |
 
-Use **Expand preview** beside the playback controls to check longer lines. The preview plays at reduced resolution and 24 fps. You can edit the text and placement, but you can’t change timecodes or trim clips. Click the timeline to seek or press Tab to focus **Playback position**.
+The preview plays at reduced resolution and 24 fps. You can edit the text and placement, but you can’t change timecodes or trim clips. Click the timeline to seek or press Tab to focus **Playback position**.
 
-The pencil on a caption opens the same editor as a double-click. Clear the text to hide that caption. **Apply** saves the text for one caption and the position for all of them. **Cancel** restores both. SRT files omit blank lines inside a caption and use ASCII digits for cue numbers and timecodes. Caption text uses Persian digits (۰۱۲۳۴۵۶۷۸۹).
+The pencil on a caption opens the same editor as a double-click. Clear the text to hide that caption. **Apply** saves the text for one caption and the position for all of them. **Cancel** restores both. SRT files omit blank lines inside a caption and use ASCII digits for cue numbers and timecodes.
 
 </details>
 
 <details>
-<summary><strong>Framing, fonts and caption placement</strong></summary>
+<summary><strong>Framing, caption styling and placement</strong></summary>
 
 - **Frame** controls how the video fits the 9:16 canvas. **Fit** keeps the whole picture over a blurred background. **Fill** crops the edges around the center.
-- **All captions** lets you compare 56 font families using «سلام، چطوری؟ — ۱۲۳۴» even offline. Noto Sans Arabic ships with the app. Download other fonts individually. Open the color swatch to pick a color or enter a six-digit hex value such as `#2ED1AC`.
-- **Position** sets the center of every caption. Dragging pauses playback. Pick top, middle or bottom, or adjust X (20–80% from the left) and Y (15–85% from the top) in 1% steps. Reset returns to X 50%, Y 75%. Outside Edit mode, Motarjem saves the position immediately for future videos.
+- Under **Presets**, choose Classic, Gold Pop, Cinema Box or Minimal.
+- **All captions** lets you compare 56 font families using «سلام، چطوری؟ — ۱۲۳۴» even offline. Noto Sans Arabic ships with the app. Download other fonts individually. Adjust the size, bold and italic settings. Pick white, gold or mint, or open the color swatch to choose a color or enter a six-digit hex value such as `#2ED1AC`.
+- **Outline & Box** lets you adjust the outline width or the opacity of a background box. Choose **None** to disable both. Adjust **Drop shadow** independently.
+- **Position** sets the center of every caption. Dragging pauses playback. Pick top, middle or bottom, or adjust X (20–80% from the left) and Y (15–85% from the top) in 1% steps. Use **Text alignment** and **Max line width** to control wrapping. Lines narrow near the edges to stay in frame. Reset returns to X 50%, Y 75%. Outside Edit mode, reset also centers the text and restores the width to 80%. Motarjem saves the X and Y coordinates for future videos.
 
 If a line reaches the edge, shorten it or move the captions and check other long lines. Alkalami and Ruwudu use Noto for words containing چ. FFmpeg renders a single outline color, so decorative font variants can look similar.
 
@@ -233,7 +238,7 @@ cargo build --release --locked
 pwsh -NoProfile -File tests/accessibility.ps1
 ```
 
-The rendering test checks unsaved edits and native file dialogs. The accessibility script uses an isolated profile. Check English and right-to-left Farsi, and compare the preview with the exported video after styling changes.
+The rendering test checks unsaved edits and native file dialogs. With the sample set, it also runs sidebar automation with a test caption. The accessibility script uses an isolated profile. Check English and right-to-left Farsi, and compare the preview with the exported video after styling changes.
 
 </details>
 

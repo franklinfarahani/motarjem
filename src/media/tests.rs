@@ -57,6 +57,49 @@ fn persian_caption_text_and_vertical_anchors() {
 }
 
 #[test]
+fn appearance_drives_ass_style_and_centered_wrap_region() {
+    let mut style = Style {
+        appearance: Appearance {
+            size: 76,
+            bold: false,
+            italic: true,
+            effect: Effect::Box,
+            effect_color: 0x123456,
+            outline: 8,
+            opacity: 60,
+            shadow: 4,
+            alignment: Alignment::Right,
+            persian_digits: false,
+            ..Appearance::default()
+        },
+        ..Style::default()
+    };
+    let cues = [Cue {
+        start: 0,
+        end: 1000,
+        text: "Take 12".into(),
+    }];
+    let script = captions(&cues, &style);
+    assert!(script.contains(",76,&H00FFFFFF,&H00FFFFFF,&H66563412,&H26000000,0,-1"));
+    assert!(script.contains(",3,6,4,6,108,108,0,1"));
+    assert!(script.contains("{\\pos(972,1440)}"));
+    assert!(script.contains("Take 12"));
+
+    style.appearance.effect = Effect::None;
+    style.appearance.alignment = Alignment::Left;
+    style.appearance.max_width = 50;
+    let script = captions(&cues, &style);
+    assert!(script.contains(",1,0,4,4,270,270,0,1"));
+    assert!(script.contains("{\\pos(270,1440)}"));
+
+    style.caption_x = 20;
+    style.appearance.effect = Effect::Outline;
+    let script = captions(&cues, &style);
+    assert!(script.contains("&H00563412,"));
+    assert!(script.contains(",1,8,4,4,24,672,0,1"));
+}
+
+#[test]
 #[ignore = "requires FFmpeg with libass"]
 fn rendered_persian_punctuation_and_position() -> Result<()> {
     let folder = TempDir::new()?;
@@ -98,6 +141,51 @@ fn rendered_persian_punctuation_and_position() -> Result<()> {
     ] {
         let frame = image::load_from_memory(&bytes)?.into_rgb8();
         assert!(frame.pixels().any(|p| teal(p[0], p[1], p[2])));
+    }
+    // A colored, translucent box is distinguishable from the white glyphs
+    // on black in all three rendering paths. Check the aligned edge as well.
+    let boxed = Style {
+        appearance: Appearance {
+            effect: Effect::Box,
+            effect_color: 0xff0000,
+            opacity: 60,
+            outline: 0,
+            shadow: 0,
+            size: 116,
+            alignment: Alignment::Left,
+            max_width: 60,
+            ..Appearance::default()
+        },
+        ..Style::default()
+    };
+    let target = folder.path().join("boxed.mp4");
+    export(&db, &source, &target, std::slice::from_ref(&cue), &boxed)?;
+    let overlay = caption_layer(&db, &cue, &boxed)?;
+    let red_box = |r: u8, g: u8, b: u8| (125..=180).contains(&r) && g < 20 && b < 20;
+    let edge = overlay
+        .enumerate_pixels()
+        .filter(|(_, _, p)| red_box(p[2], p[1], p[0]))
+        .map(|(x, _, _)| x)
+        .min()
+        .expect("red box in preview overlay");
+    assert!(edge.abs_diff(108) < 6, "box left edge {edge}");
+    for bytes in [
+        preview(&db, &source, Some(&cue), &boxed)?,
+        preview_at(&db, &target, None, &boxed, 500)?,
+    ] {
+        let frame = image::load_from_memory(&bytes)?.into_rgb8();
+        let left = frame
+            .enumerate_pixels()
+            .filter(|(_, _, p)| red_box(p[0], p[1], p[2]))
+            .map(|(x, _, _)| x)
+            .min()
+            .expect("red box over video");
+        assert!(left.abs_diff(edge) < 4);
+        assert!(
+            frame
+                .pixels()
+                .any(|p| p[0] > 230 && p[1] > 230 && p[2] > 230)
+        );
     }
     let end = duration(&db, &source)?;
     assert!(preview_at(&db, &source, None, &Style::default(), end)?.starts_with(b"\x89PNG"));
@@ -189,6 +277,23 @@ fn srt_is_utf8_and_never_overwrites() -> Result<()> {
 }
 
 #[test]
+fn srt_digit_toggle_preserves_timestamp_digits() -> Result<()> {
+    let folder = TempDir::new()?;
+    let cues = [Cue {
+        start: 1234,
+        end: 2345,
+        text: "Take 12".into(),
+    }];
+    let persian = folder.path().join("persian.srt");
+    let western = folder.path().join("western.srt");
+    subtitles::save_srt_with_digits(&persian, &cues, true)?;
+    subtitles::save_srt_with_digits(&western, &cues, false)?;
+    assert!(fs::read_to_string(persian)?.contains("00:00:01,234 --> 00:00:02,345\r\nTake ۱۲"));
+    assert!(fs::read_to_string(western)?.contains("00:00:01,234 --> 00:00:02,345\r\nTake 12"));
+    Ok(())
+}
+
+#[test]
 #[ignore = "requires local runtime, FFmpeg and MOTARJEM_SAMPLE pointing to speech video"]
 fn workflow() -> Result<()> {
     let video = PathBuf::from(env::var("MOTARJEM_SAMPLE")?).canonicalize()?;
@@ -210,6 +315,7 @@ fn workflow() -> Result<()> {
     for crop in [false, true] {
         let style = Style {
             crop,
+            appearance: Appearance::default(),
             color: if crop { 0xffde45 } else { 0xffffff },
             caption_x: 50,
             caption_y: if crop { 20 } else { 75 },

@@ -111,12 +111,13 @@ fn render_windows_studio() {
                     s.ready();
                     if tab == Tab::Tools && s.cues.is_empty() {
                         s.video = Some("sample.mp4".into());
-                        s.timeline.set_duration(10_000, &s.cues);
                         s.cues.push(Cue {
                             start: 0,
                             end: 3000,
                             text: "سلام دنیا".into(),
                         });
+                        s.timeline.set_duration(10_000, &s.cues);
+                        s.frame = Some(s.typesetter.borrow_mut().line(&s.cues[0].text, 1., 360).0);
                         s.refresh_lines(cx);
                     }
                     cx.notify();
@@ -188,6 +189,17 @@ fn render_windows_studio() {
             let regular = studio.read(cx).preview_size;
             assert!(regular.height >= px(285.), "Preview too small at {zoom}%");
             assert!((regular.width * (16. / 9.) - regular.height).abs() < px(1.));
+            // The transcript has a 16px inset. The preview should leave only the
+            // normal (16px) or compact (10px) gutters around its widest child.
+            let pane_width = studio.read(cx).transcript_scroll.viewport_bounds().left() - px(16.);
+            let controls = AnyWindowHandle::from(window)
+                .update(cx, |_, w, cx| studio.read(cx).playback_min_size(w))
+                .unwrap();
+            let gutter = (pane_width - regular.width.max(px(controls.width))) / 2.;
+            assert!(
+                (px(9.)..=px(17.)).contains(&gutter),
+                "Unexpected preview width {pane_width:?} for {regular:?} at {zoom}% (fa={fa})"
+            );
             assert!(
                 studio
                     .read(cx)
@@ -201,6 +213,7 @@ fn render_windows_studio() {
                 .update(cx, |_, w, cx| {
                     studio.update(cx, |s, cx| {
                         s.fill.open = true;
+                        s.inspector_scroll.scroll_to_top_of_item(2);
                         cx.notify();
                     });
                     w.refresh();
@@ -208,6 +221,10 @@ fn render_windows_studio() {
                     assert_eq!(studio.read(cx).preview_size, regular);
                     studio.update(cx, |s, cx| s.fill.check_field(w, cx));
                     let inspector = studio.read(cx).inspector_scroll.bounds();
+                    studio
+                        .read(cx)
+                        .sliders
+                        .check_edges(inspector, studio.read(cx).scale());
                     assert!(inspector.left() > bounds.right());
                     assert!((inspector.right() - viewport.width).abs() < px(1.));
                     let expected = (viewport.width * 0.22).clamp(px(252.), px(304.));
@@ -218,12 +235,6 @@ fn render_windows_studio() {
                     );
                     press("escape", w, cx);
                     assert!(!studio.read(cx).fill.open);
-                    studio.update(cx, |s, cx| s.toggle_preview(w, cx));
-                    w.refresh();
-                    w.draw(cx).clear();
-                    assert!(studio.read(cx).preview_size.height > regular.height);
-                    press("escape", w, cx);
-                    assert!(!studio.read(cx).expanded);
                     studio.update(cx, |s, cx| {
                         s.video = None;
                         s.edit(0, w, cx);
@@ -233,10 +244,10 @@ fn render_windows_studio() {
                     let input = studio.read(cx).draft.as_ref().unwrap().clone();
                     input.update(cx, |input, cx| {
                         input.replace_text_in_range(Some(0..9), "من گرسنمه.\n123", w, cx);
-                        assert_eq!(input.value(), "من گرسنمه.\n۱۲۳");
+                        assert_eq!(input.value(), "من گرسنمه.\n123");
                         assert_eq!(
                             input.text_for_range(11..14, &mut None, w, cx).unwrap(),
-                            "۱۲۳"
+                            "123"
                         );
                     });
                     w.draw(cx).clear();
@@ -245,26 +256,21 @@ fn render_windows_studio() {
                     studio.update(cx, |s, cx| s.toggle_theme(cx));
                     w.draw(cx).clear();
                     assert_eq!(studio.read(cx).db.load().light_mode, !before);
-                    assert_eq!(input.read(cx).value(), "من گرسنمه.\n۱۲۳");
+                    assert_eq!(input.read(cx).value(), "من گرسنمه.\n123");
                     assert_eq!(
                         gpui_component::Theme::global(cx).font_size,
                         px(18. * zoom as f32 / 100.)
                     );
-                    studio.update(cx, |s, cx| s.toggle_preview(w, cx));
-                    w.draw(cx).clear();
-                    press("escape", w, cx);
-                    w.draw(cx).clear();
-                    assert!(studio.read(cx).draft.is_some() && !studio.read(cx).expanded);
                     press("ctrl-z", w, cx);
                     assert!(!studio.read(cx).has_unsaved_edits(cx));
                     assert_eq!(input.read(cx).value(), "سلام دنیا");
                     press("ctrl-y", w, cx);
-                    assert_eq!(input.read(cx).value(), "من گرسنمه.\n۱۲۳");
+                    assert_eq!(input.read(cx).value(), "من گرسنمه.\n123");
                     press("ctrl-a", w, cx);
                     press("1", w, cx);
                     press("enter", w, cx);
                     press("2", w, cx);
-                    assert_eq!(input.read(cx).value(), "۱\n۲");
+                    assert_eq!(input.read(cx).value(), "1\n2");
                     press("escape", w, cx);
                     assert!(studio.read(cx).draft.is_none());
                     studio.update(cx, |s, cx| {
@@ -277,7 +283,7 @@ fn render_windows_studio() {
                     w.draw(cx).clear();
                     press("ctrl-enter", w, cx);
                     studio.update(cx, |s, cx| {
-                        assert_eq!(s.cues[0].text, "سلام ۱۲۳!");
+                        assert_eq!(s.cues[0].text, "سلام 123!");
                         assert!(s.has_unsaved_edits(cx));
                         s.edited = false;
                         s.cues[0].text = "سلام دنیا".into();
@@ -366,6 +372,7 @@ fn render_windows_studio() {
                     // Simulate a playing frame with a visible cue, without starting a decoder.
                     s.timeline.select_cue(0, &s.cues);
                     s.frame = Some(s.typesetter.borrow_mut().line(&s.cues[0].text, 1., 360).0);
+                    s.appearance.max_width = 92;
                     s.edited = true;
                     s.prefs.caption_x = 50;
                     s.prefs.caption_y = 75;
@@ -374,9 +381,10 @@ fn render_windows_studio() {
                 w.refresh();
                 w.draw(cx).clear();
                 let handle_bounds = studio.read(cx).caption_handle.bounds();
+                let frame_width = studio.read(cx).preview_size.width;
                 assert!(
-                    handle_bounds.size.width > px(0.),
-                    "Missing caption drag target"
+                    handle_bounds.size.width >= frame_width * 0.92,
+                    "The drag target must reach both aligned edges of a wide caption"
                 );
                 let start = handle_bounds.center();
                 let end = start + point(px(20.), px(-35.));
@@ -386,6 +394,7 @@ fn render_windows_studio() {
             .unwrap();
         cx.spawn(async move |cx| {
             use dialogs::picker_test::{CANCELLED, SAMPLE};
+            let _prefs = prefs;
             let sample =
                 std::env::var_os("MOTARJEM_SAMPLE").map(|p| std::path::absolute(p).unwrap());
             for _ in 0..200 {
@@ -456,6 +465,56 @@ fn render_windows_studio() {
                     })
                     .unwrap();
                 if done {
+                    if sample.is_some() {
+                        // Exercise the native automation bridge without installing speech models.
+                        studio
+                            .update(cx, |s, cx| {
+                                s.prefs.fa = false;
+                                s.appearance = Default::default();
+                                let duration = s.timeline.duration();
+                                s.cues = vec![
+                                    Cue {
+                                        start: 0,
+                                        end: duration / 3,
+                                        text: "سلام 123".into(),
+                                    },
+                                    Cue {
+                                        start: duration / 3,
+                                        end: duration * 2 / 3,
+                                        text: "  ".into(),
+                                    },
+                                ];
+                                s.refresh_lines(cx);
+                                s.move_playhead(0);
+                                s.preview(cx);
+                            })
+                            .unwrap();
+                        let output = cx
+                            .background_executor()
+                            .spawn(async {
+                                std::process::Command::new("pwsh")
+                                    .args([
+                                        "-NoProfile",
+                                        "-File",
+                                        "tests/accessibility.ps1",
+                                        "-CaptionProcessId",
+                                    ])
+                                    .arg(std::process::id().to_string())
+                                    .output()
+                            })
+                            .await;
+                        match output {
+                            Ok(run) if run.status.success() => {}
+                            Ok(run) => {
+                                eprintln!("{}", String::from_utf8_lossy(&run.stderr));
+                                break;
+                            }
+                            Err(err) => {
+                                eprintln!("Could not launch PowerShell for sidebar checks: {err}");
+                                break;
+                            }
+                        }
+                    }
                     result.store(true, Ordering::SeqCst);
                     break;
                 }
@@ -466,6 +525,6 @@ fn render_windows_studio() {
     });
     assert!(
         passed.load(Ordering::SeqCst),
-        "Close confirmation or video picker did not complete cleanly"
+        "Video picker, close confirmation or caption automation failed"
     );
 }

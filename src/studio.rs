@@ -16,7 +16,7 @@ use gpui::*;
 use gpui_component::input::{InputEvent, InputState};
 use motarjem::{
     library::{Library, Progress, Settings},
-    media::Cue,
+    media::{Appearance, Cue},
 };
 use playback::Timeline;
 use std::{cell::RefCell, collections::HashMap, path::PathBuf, sync::Arc};
@@ -65,7 +65,6 @@ struct Studio {
     show_setup: bool,
     show_download_details: bool,
     inspector_scroll: ScrollHandle,
-    expanded: bool,
     line_width: u32,
     progress: Option<(Arc<Progress>, u64)>,
     update: updates::State,
@@ -73,6 +72,9 @@ struct Studio {
     language: usize,
     crop: bool,
     fill: inspector::FillPicker,
+    effect_color: inspector::FillPicker,
+    appearance: Appearance,
+    sliders: inspector::Sliders,
     cues: Vec<Cue>,
     timeline: Timeline,
     draft: Option<Entity<editor::CaptionInput>>,
@@ -117,6 +119,7 @@ impl Studio {
         cx.observe_window_activation(window, |s, window, cx| {
             if !window.is_window_active() {
                 s.cancel_drag(cx);
+                s.sliders.cancel_drag(cx);
                 s.finish_fill(cx);
             }
         })
@@ -169,7 +172,10 @@ impl Studio {
             db,
             prefs,
             crop: false,
-            fill: inspector::FillPicker::new(window, cx),
+            fill: inspector::FillPicker::new(window, cx, false),
+            effect_color: inspector::FillPicker::new(window, cx, true),
+            appearance: Appearance::default(),
+            sliders: inspector::Sliders::new(cx),
             tab: Tab::Studio,
             focus: cx.focus_handle(),
             search,
@@ -178,7 +184,6 @@ impl Studio {
             show_setup: false,
             show_download_details: false,
             inspector_scroll: ScrollHandle::new(),
-            expanded: false,
             line_width: 480,
             progress: None,
             update: updates::State::Idle,
@@ -254,12 +259,6 @@ impl Studio {
             })
     }
     fn status_text(&self) -> &'static str {
-        // Expanded preview hides the editor and its inline warning.
-        if self.expanded
-            && let Some(warning) = self.caption_warning()
-        {
-            return warning;
-        }
         self.tr(self.status.0, self.status.1)
     }
     fn fail(&mut self, e: anyhow::Error, fallback: Status) {

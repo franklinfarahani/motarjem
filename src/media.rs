@@ -11,7 +11,7 @@ pub use generation::generate;
 pub(crate) use generation::release_worker;
 pub use probe::{MediaInfo, duration, probe};
 use subtitles::captions;
-pub use subtitles::{clock, persian_digits, save_srt};
+pub use subtitles::{clock, persian_digits, save_srt, save_srt_with_digits};
 
 use crate::library::{Library, NO_CONSOLE, NOTO, Settings};
 use anyhow::{Context, Result, bail, ensure};
@@ -33,8 +33,68 @@ pub struct Cue {
     pub text: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Effect {
+    Outline,
+    Box,
+    None,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Alignment {
+    Left,
+    Center,
+    Right,
+}
+
+/// Shared by the interactive preview, playback and the 1080 × 1920 export.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Appearance {
+    pub size: u8,
+    pub bold: bool,
+    pub italic: bool,
+    pub persian_digits: bool,
+    pub effect: Effect,
+    /// Outline or box color in 0xRRGGBB order.
+    pub effect_color: u32,
+    pub outline: u8,
+    pub opacity: u8,
+    pub shadow: u8,
+    pub alignment: Alignment,
+    pub max_width: u8,
+}
+
+impl Appearance {
+    /// Horizontal bounds in the 1080px output frame, shared by libass and playback hit testing.
+    pub fn wrap_region(self, caption_x: u8) -> std::ops::Range<u32> {
+        let x = u32::from(caption_x.clamp(20, 80)) * 1080 / 100;
+        // Narrow the region at either edge without moving its center or clipping the stroke.
+        let half = (u32::from(self.max_width.clamp(45, 92)) * 540 / 100).min(x.min(1080 - x) - 24);
+        x - half..x + half
+    }
+}
+
+impl Default for Appearance {
+    fn default() -> Self {
+        Self {
+            size: 123,
+            bold: true,
+            italic: false,
+            persian_digits: true,
+            effect: Effect::Outline,
+            effect_color: 0x111018,
+            outline: 6,
+            opacity: 82,
+            shadow: 3,
+            alignment: Alignment::Center,
+            max_width: 80,
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Style {
+    pub appearance: Appearance,
     pub font: String,
     pub crop: bool,
     /// Caption fill in 0xRRGGBB order.
@@ -47,6 +107,7 @@ impl Default for Style {
     fn default() -> Self {
         let prefs = Settings::default();
         Self {
+            appearance: Appearance::default(),
             font: prefs.font,
             crop: false,
             color: 0xffffff,

@@ -55,8 +55,9 @@ impl Studio {
         self.tab = Tab::Studio;
         self.revision += 1;
         self.clear_frame(cx);
-        self.expanded = false;
         self.fill.close();
+        self.effect_color.close();
+        self.sliders.cancel_drag(cx);
         self.inspector_scroll.set_offset(Default::default());
         self.show_download_details = false;
         self.setup_scroll.set_offset(Default::default());

@@ -1,6 +1,6 @@
 use motarjem::{
     library::{Library, Settings},
-    media::{Cue, persian_digits},
+    media::Cue,
 };
 
 /// A draft owns only provisional values. Cancelling simply drops it.
@@ -22,10 +22,7 @@ impl CaptionDraft {
         let cue = &cues[index];
         Self {
             index,
-            cue: Cue {
-                text: persian_digits(&cue.text),
-                ..*cue
-            },
+            cue: cue.clone(),
             position: (prefs.caption_x, prefs.caption_y),
         }
     }
@@ -149,6 +146,24 @@ mod tests {
         assert_eq!(draft.apply(&mut cues, &mut prefs, &db)?, Change::Text);
         assert!(cues[0].text.is_empty());
         assert!(!db.0.exists());
+        Ok(())
+    }
+
+    #[test]
+    fn editor_draft_keeps_raw_cue_digits_until_an_edit() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let db = Library(dir.path().to_owned());
+        let mut prefs = Settings::default();
+        let mut cues = [Cue {
+            start: 0,
+            end: 10,
+            text: "Take 12 and ۳".into(),
+        }];
+        let draft = CaptionDraft::new(0, &cues, &prefs);
+        assert_eq!(draft.cue.text, "Take 12 and ۳");
+        assert_eq!(draft.change(&cues, &prefs), Change::Unchanged);
+        assert_eq!(draft.apply(&mut cues, &mut prefs, &db)?, Change::Unchanged);
+        assert_eq!(cues[0].text, "Take 12 and ۳");
         Ok(())
     }
 }

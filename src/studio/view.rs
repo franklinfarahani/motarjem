@@ -20,34 +20,83 @@ use motarjem::{library::amount, media};
 use rfd::MessageDialog;
 use std::sync::{Arc, atomic::Ordering};
 
+const WINDOW_INSET: f32 = 16.;
+
 pub(super) struct CachedLine {
     image: Arc<RenderImage>,
     height: f32,
     used: bool,
 }
 
-// Size all three panes together so wrapped transcript images match the list.
-struct Workspace {
-    preview: f32,
-    inspector: f32,
-    center: f32,
-    transcript: u32,
-}
+impl Studio {
+    // Lay out the panes together once the header and wrapping footer have taken their space.
+    fn workspace(&self, needs_tools: bool, cx: &Context<Self>) -> Div {
+        let studio = cx.entity();
+        div().flex_1().min_h_0().child(
+            canvas(
+                move |bounds, window, cx| {
+                    let mut row = studio.update(cx, |s, cx| {
+                        s.panes(bounds.size, window, needs_tools, cx)
+                            .into_any_element()
+                    });
+                    row.prepaint_as_root(
+                        bounds.origin,
+                        bounds.size.map(AvailableSpace::Definite),
+                        window,
+                        cx,
+                    );
+                    row
+                },
+                |_, mut row, window, cx| row.paint(window, cx),
+            )
+            .size_full(),
+        )
+    }
 
-impl Workspace {
-    fn new(width: f32) -> Self {
-        let inspector = (width * 0.22).clamp(252., 304.);
+    fn panes(
+        &mut self,
+        size: Size<Pixels>,
+        window: &Window,
+        needs_tools: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let width = f32::from(size.width);
+        let captions = !self.cues.is_empty();
+        let inspector = if captions {
+            (width * 0.22).clamp(252., 304.)
+        } else {
+            0.
+        };
         let available = width - inspector;
-        let preview = available * 0.44;
+        let (preview, preview_width) = self.screen(
+            window,
+            needs_tools,
+            available * 0.44,
+            size.height.into(),
+            cx,
+        );
+        let center = available - preview_width;
         // Bucket the wrap width to avoid rerasterizing every cue on every resize pixel.
-        let center = available - preview;
         let text = (center - 76.) as u32;
-        Self {
-            preview,
-            inspector,
-            center,
-            transcript: (text / 48 * 48).clamp(48, 720),
+        let wrap = (text / 48 * 48).clamp(48, 720);
+        if wrap != self.line_width {
+            self.line_width = wrap;
+            self.refresh_lines(cx);
+            if let Some(i) = self.timeline.selected() {
+                self.reveal_cue(i);
+            }
         }
+        div()
+            .flex()
+            .flex_row()
+            .size_full()
+            .child(preview)
+            .child(if let Some(input) = &self.draft {
+                self.editing(input.clone(), cx)
+            } else {
+                self.controls(window, needs_tools, center, cx)
+            })
+            .when(captions, |v| v.child(self.inspector(inspector, cx)))
     }
 }
 
@@ -296,6 +345,7 @@ impl Studio {
     fn title_bar(&self, height: f32) -> gpui_component::TitleBar {
         gpui_component::TitleBar::new()
             .h(px(height))
+            .pl(px(WINDOW_INSET))
             .bg(rgb(colors().canvas))
             .border_color(rgb(colors().edge))
             .child(
@@ -341,7 +391,7 @@ impl Studio {
         h_flex()
             .flex_none()
             .h(px(52. * self.scale()))
-            .px(px(16.))
+            .px(px(WINDOW_INSET))
             .gap(px(8.))
             .border_b_1()
             .border_color(rgb(colors().edge))
@@ -440,7 +490,7 @@ impl Studio {
             .flex_none()
             .min_h(px(48.))
             .py_2()
-            .px(px(16.))
+            .px(px(WINDOW_INSET))
             .gap(px(12.))
             .border_t_1()
             .border_color(rgb(colors().edge))
@@ -494,8 +544,6 @@ impl Studio {
                     14.,
                     if self.error {
                         colors().error
-                    } else if self.expanded && self.caption_warning().is_some() {
-                        colors().warning
                     } else {
                         colors().soft
                     },
@@ -552,16 +600,8 @@ impl Render for Studio {
         }
         let needs_tools =
             self.tab == Tab::Studio && self.video.is_some() && !self.db.ready("video");
-        let setup = self.cues.is_empty() && (self.video.is_none() || needs_tools);
-        let panes = Workspace::new(window.viewport_size().width.into());
-        let width = panes.transcript;
-        if width != self.line_width && self.tab == Tab::Studio && !self.expanded {
-            self.line_width = width;
-            self.refresh_lines(cx);
-            if let Some(i) = self.timeline.selected() {
-                self.reveal_cue(i);
-            }
-        }
+        let captions = !self.cues.is_empty();
+        let setup = !captions && (self.video.is_none() || needs_tools);
         v_flex()
             .id("studio")
             .track_focus(&self.focus)
@@ -575,12 +615,7 @@ impl Render for Studio {
                 }
             }))
             .capture_key_down(cx.listener(|s, e: &KeyDownEvent, w, cx| {
-                if s.expanded && e.keystroke.key == "escape" {
-                    s.toggle_preview(w, cx);
-                    cx.stop_propagation();
-                    return;
-                }
-                if !s.expanded && s.edit_shortcut(e, cx) {
+                if s.edit_shortcut(e, cx) {
                     if s.draft.is_none() {
                         w.focus(&s.focus);
                     }
@@ -592,15 +627,18 @@ impl Render for Studio {
                     cx.stop_propagation();
                     return;
                 }
-                if s.tab == Tab::Studio && !s.busy && !s.expanded {
-                    if s.fill.open && e.keystroke.key == "escape" {
+                if s.tab == Tab::Studio && !s.busy {
+                    if (s.fill.open || s.effect_color.open) && e.keystroke.key == "escape" {
                         s.finish_fill(cx);
                         s.fill.close();
+                        s.effect_color.close();
                         cx.notify();
                         cx.stop_propagation();
                         return;
                     }
-                    if s.fill.editing_hex(w, cx) && !e.keystroke.modifiers.control {
+                    if (s.fill.editing_hex(w, cx) || s.effect_color.editing_hex(w, cx))
+                        && !e.keystroke.modifiers.control
+                    {
                         return;
                     }
                 }
@@ -645,13 +683,16 @@ impl Render for Studio {
                 s.drag_move(e, cx);
                 if e.dragging() {
                     s.move_fill(e.position, false, w, cx);
+                    s.move_slider(e.position.x, false, cx);
                 } else {
+                    s.sliders.cancel_drag(cx);
                     s.finish_fill(cx);
                 }
             }))
             .capture_any_mouse_up(cx.listener(|s, e: &MouseUpEvent, w, cx| {
                 if e.button == MouseButton::Left {
                     s.move_fill(e.position, true, w, cx);
+                    s.move_slider(e.position.x, true, cx);
                     s.end_drag(e.position, cx)
                 }
             }))
@@ -659,30 +700,18 @@ impl Render for Studio {
                 MouseButton::Left,
                 cx.listener(|s, e: &MouseUpEvent, w, cx| {
                     s.move_fill(e.position, true, w, cx);
+                    s.move_slider(e.position.x, true, cx);
                     s.end_drag(e.position, cx);
                 }),
             )
             .child(self.title_bar(title_height))
-            .when(!self.expanded, |v| v.child(self.header(cx)))
+            .child(self.header(cx))
             .child(if self.tab != Tab::Studio {
                 self.downloads(window.viewport_size(), cx)
             } else if setup {
                 self.video_setup(window, cx)
             } else {
-                div()
-                    .flex()
-                    .flex_row()
-                    .flex_1()
-                    .min_h_0()
-                    .child(self.screen(window, needs_tools, panes.preview, cx))
-                    .when(!self.expanded, |v| {
-                        v.child(if let Some(input) = &self.draft {
-                            self.editing(input.clone(), cx)
-                        } else {
-                            self.controls(window, needs_tools, panes.center, cx)
-                        })
-                        .child(self.inspector(panes.inspector, cx))
-                    })
+                self.workspace(needs_tools, cx)
             })
             .child(
                 self.access
