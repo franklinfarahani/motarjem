@@ -13,6 +13,7 @@ pub struct Model {
     pub role: Role,
     pub name: &'static str,
     pub description: [&'static str; 2],
+    pub tone: Option<[&'static str; 2]>,
 }
 
 use Role::*;
@@ -29,6 +30,20 @@ const fn model(
         role,
         name,
         description: [en, fa],
+        tone: None,
+    }
+}
+
+const fn translator(
+    id: &'static str,
+    name: &'static str,
+    tone: [&'static str; 2],
+    en: &'static str,
+    fa: &'static str,
+) -> Model {
+    Model {
+        tone: Some(tone),
+        ..model(id, Translation, name, en, fa)
     }
 }
 
@@ -96,39 +111,39 @@ pub const MODELS: &[Model] = &[
         "Farsi only, uses more memory",
         "فقط فارسی با مصرف حافظهٔ بیشتر",
     ),
-    model(
+    translator(
         "argos",
-        Translation,
         "Argos EN → FA",
+        ["Formal", "رسمی"],
         "Small download, translates through English",
         "کم‌حجم، ترجمه از طریق انگلیسی",
     ),
-    model(
+    translator(
         "marian",
-        Translation,
         "Marian EN → FA",
-        "Conversational captions, translates through English",
-        "زیرنویس محاوره‌ای، ترجمه از طریق انگلیسی",
+        ["Conversational", "محاوره‌ای"],
+        "Translates through English",
+        "ترجمه از طریق انگلیسی",
     ),
-    model(
+    translator(
         "hplt",
-        Translation,
         "HPLT + OPUS",
+        ["Standard", "معیار"],
         "General text, translates through English",
         "متن عمومی، ترجمه از طریق انگلیسی",
     ),
-    model(
+    translator(
         "m2m",
-        Translation,
         "M2M100 418M",
-        "Translates directly when possible, otherwise through English",
-        "در صورت امکان مستقیم ترجمه می‌کند، وگرنه از طریق انگلیسی",
+        ["Formal", "رسمی"],
+        "Direct when possible, otherwise via English",
+        "در صورت امکان مستقیم، وگرنه از طریق انگلیسی",
     ),
-    model(
+    translator(
         "madlad",
-        Translation,
         "MADLAD-400 3B",
-        "Translates directly to Farsi, uses more memory",
+        ["Natural", "ترکیبی"],
+        "Direct to Farsi, uses more memory",
         "مستقیم به فارسی با مصرف حافظهٔ بیشتر",
     ),
 ];

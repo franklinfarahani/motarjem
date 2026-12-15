@@ -476,17 +476,24 @@ impl Studio {
                 .when(self.prefs.fa, |v| v.items_end())
                 .child(presets)
                 .child(
-                    self.access.expose(
-                        "setup-model-selection",
-                        accesskit::Role::Label,
-                        &selection,
-                        // Model names keep their original digits in both languages.
-                        div()
-                            .text_size(px(14. * self.scale()))
-                            .text_color(rgb(colors().soft))
-                            .max_w(px(560.))
-                            .child(selection.clone()),
-                    ),
+                    h_flex()
+                        .gap_2()
+                        .flex_wrap()
+                        .when(self.prefs.fa, |v| v.flex_row_reverse())
+                        .child(
+                            self.access.expose(
+                                "setup-model-selection",
+                                accesskit::Role::Label,
+                                &selection,
+                                // Model names keep their original digits in both languages.
+                                div()
+                                    .text_size(px(14. * self.scale()))
+                                    .text_color(rgb(colors().soft))
+                                    .max_w(px(560.))
+                                    .child(selection.clone()),
+                            ),
+                        )
+                        .when(lang != "fa", |v| v.children(self.tone_badge(translator))),
                 ),
         ));
         rows.push((

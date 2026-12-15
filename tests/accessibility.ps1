@@ -83,6 +83,7 @@ function Test-Setup {
     if ($heading.Current.BoundingRectangle.Top -lt $open.Current.BoundingRectangle.Bottom) {
         throw 'Setup opened scrolled past the spoken language heading'
     }
+    $null = Wait-Control 'MADLAD-400 3B • Natural'
     Toggle-Control 'Show download details'
     $null = Wait-Control 'Hide download details'
     $window = [AutomationElement]::FromHandle($h)
@@ -102,11 +103,17 @@ function Test-Setup {
     }
     Toggle-Control 'Lightweight'
     $null = Wait-Control 'Whisper Tiny.en  •  Argos EN → FA'
+    $null = Wait-Control 'Argos EN → FA • Formal'
     $null = Wait-Control 'Motarjem translates English speech into Farsi captions.'
     Toggle-Control 'Balanced'
     $null = Wait-Control 'Whisper Base.en  •  Marian EN → FA'
+    $null = Wait-Control 'Marian EN → FA • Conversational'
+    Invoke-Control 'فارسی'
+    $null = Wait-Control 'Marian EN → FA • محاوره‌ای'
+    Invoke-Control 'English'
     Toggle-Control 'Auto-detect'
     $null = Wait-Control 'Whisper Base  •  M2M100 418M'
+    $null = Wait-Control 'M2M100 418M • Formal'
     Toggle-Control 'Farsi'
     $null = Wait-Control 'No translation needed for Farsi speech.'
     Toggle-Control 'Lightweight'
@@ -117,7 +124,7 @@ function Test-Setup {
     Toggle-Control 'High quality'
     $null = Wait-Control 'Whisper Turbo Persian'
     $packages = $window.FindAll([TreeScope]::Descendants, [Condition]::TrueCondition)
-    if ($packages | Where-Object { $_.Current.Name -like '* • Translation • *' }) {
+    if ($packages | Where-Object { $_.Current.Name -like '* • Translation • *' -or $_.Current.AutomationId -like '*tone-*' }) {
         throw 'Farsi speech still lists a translator'
     }
     Invoke-Control 'فارسی'
@@ -347,6 +354,10 @@ function Test-Studio([string]$Video, [switch]$Invalid) {
                 $null = Wait-Control "Import folder • $model"
             }
             $null = Wait-Control 'Import file • Argos EN → FA'
+            foreach ($label in 'MADLAD-400 3B • Natural', 'Marian EN → FA • Conversational',
+                                'HPLT + OPUS • Standard', 'M2M100 418M • Formal', 'Argos EN → FA • Formal') {
+                $null = Wait-Control $label
+            }
             Toggle-Control 'Installed only'
             $null = Wait-Control 'Nothing installed here yet. Turn off “Installed only” to see downloads.'
             $search = (Wait-Control 'Search downloads').GetCurrentPattern([ValuePattern]::Pattern)
@@ -356,7 +367,15 @@ function Test-Studio([string]$Video, [switch]$Invalid) {
             $null = Wait-Control 'No matches. Try a different search.'
             Invoke-Control 'فارسی'
             $null = Wait-Control 'نتیجه‌ای پیدا نشد. عبارت دیگری جستجو کنید.'
+            Toggle-Control 'فقط نصب‌شده‌ها'
+            $search = (Wait-Control 'جستجوی دانلودها').GetCurrentPattern([ValuePattern]::Pattern)
+            $search.SetValue('محاوره‌ای')
+            $null = Wait-Control 'Marian EN → FA • محاوره‌ای'
             Invoke-Control 'English'
+            $null = Wait-Control 'No matches. Try a different search.'
+            $search = (Wait-Control 'Search downloads').GetCurrentPattern([ValuePattern]::Pattern)
+            $search.SetValue('conversational')
+            $null = Wait-Control 'Marian EN → FA • Conversational'
             Toggle-Control 'Fonts'
             $null = Wait-Control 'Installed fonts'
             $null = Wait-Control 'Available fonts'

@@ -400,6 +400,33 @@ impl Studio {
             .child(self.text(label, 14., ink, 180. * self.scale()))
     }
 
+    fn pack_badge(&self, label: &str, ink: u32) -> Div {
+        let palette = colors();
+        div()
+            .flex_none()
+            .border_1()
+            .rounded_md()
+            .px_2()
+            .border_color(rgb(palette.edge))
+            .bg(rgb(palette.canvas))
+            .child(self.text(label, 12., ink, 170. * self.scale()))
+    }
+
+    fn translator_tone(&self, id: &str) -> Option<&'static str> {
+        Some(catalog::lookup(id)?.tone?[self.prefs.fa as usize])
+    }
+
+    pub(super) fn tone_badge(&self, id: &str) -> Option<accessibility::Accessible> {
+        let tone = self.translator_tone(id)?;
+        let label = format!("{} • {tone}", self.pack_info(id).0);
+        Some(self.access.expose(
+            SharedString::from(format!("tone-{id}")),
+            accesskit::Role::Label,
+            &label,
+            self.pack_badge(tone, colors().accent),
+        ))
+    }
+
     fn pack_row(
         &self,
         id: &'static str,
@@ -445,15 +472,7 @@ impl Studio {
                 } else {
                     self.tr("Recommended", "پیشنهادی")
                 };
-                v.child(
-                    div()
-                        .border_1()
-                        .rounded_md()
-                        .px_2()
-                        .border_color(rgb(palette.edge))
-                        .bg(rgb(palette.canvas))
-                        .child(self.text(badge, 12., palette.focus, 170. * scale)),
-                )
+                v.child(self.pack_badge(badge, palette.focus))
             })
             .when_some(engine, |v, text| {
                 v.child(self.text(text, 12., palette.soft, 180. * scale))
@@ -584,17 +603,22 @@ impl Studio {
                 !font_row || desc != self.tr(FONT_SOURCE.0, FONT_SOURCE.1),
                 |v| {
                     // The English font fallback note contains one Persian glyph but reads left to right.
-                    if self.prefs.fa {
-                        v.child(self.text(desc, 14., palette.soft, 600. * scale))
+                    let description = if self.prefs.fa {
+                        self.text(desc, 14., palette.soft, 600. * scale)
                     } else {
-                        v.child(
-                            div()
-                                .truncate()
-                                .text_size(px((14. * scale).round()))
-                                .text_color(rgb(palette.soft))
-                                .child(desc),
-                        )
-                    }
+                        div()
+                            .truncate()
+                            .text_size(px((14. * scale).round()))
+                            .text_color(rgb(palette.soft))
+                            .child(desc)
+                            .into_any_element()
+                    };
+                    v.child(
+                        row()
+                            .gap_2()
+                            .children(self.tone_badge(id))
+                            .child(description),
+                    )
                 },
             );
         let info = row()
@@ -683,6 +707,9 @@ impl Studio {
             };
             name.to_lowercase().contains(&query)
                 || description.to_lowercase().contains(&query)
+                || self
+                    .translator_tone(id)
+                    .is_some_and(|tone| tone.to_lowercase().contains(&query))
                 || (self.tab == Tab::Models && heading.to_lowercase().contains(&query))
         });
         let has_matches = !ids.is_empty();
