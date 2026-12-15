@@ -397,7 +397,7 @@ impl Studio {
                     .flex_1()
                     .gap(px(5.))
                     .text_size(px(12. * self.scale().min(1.25)))
-                    .child(div().text_color(rgb(colors().soft)).child(axis))
+                    .child(div().text_color(rgb(colors().axis_label)).child(axis))
                     .child(self.number(&format!("{value}%"))),
             )
             .child(step(plus, more, IconName::Plus, (value + 1).min(hi)))
