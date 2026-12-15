@@ -13,7 +13,6 @@ mod windows;
 
 use editor::{Change, inspector};
 use gpui::*;
-use gpui_component::input::{InputEvent, InputState};
 use motarjem::{
     library::{Library, Progress, Settings},
     media::{Appearance, Cue},
@@ -59,7 +58,7 @@ struct Studio {
     prefs: Settings,
     tab: Tab,
     focus: FocusHandle,
-    search: Entity<InputState>,
+    search: Entity<editor::SearchInput>,
     installed_only: bool,
     legacy_python: bool,
     show_setup: bool,
@@ -158,14 +157,12 @@ impl Studio {
         let db = Library::local();
         let prefs = db.load();
         palette::init(&prefs, cx);
-        let search = cx.new(|cx| InputState::new(window, cx));
-        cx.subscribe(&search, |s, _, event: &InputEvent, cx| {
-            if matches!(event, InputEvent::Change) {
-                s.packs_scroll.set_offset(Default::default());
-                cx.notify()
-            }
+        let search = cx.new(|cx| editor::SearchInput::new(String::new(), cx));
+        cx.subscribe(&search, |s, _, _: &editor::Changed, _| {
+            s.packs_scroll.set_offset(Default::default());
         })
         .detach();
+        cx.observe(&search, |_, _, cx| cx.notify()).detach();
         let mut s = Self {
             access: accessibility::Bridge::new(window, cx),
             seek_focus: cx.focus_handle().tab_stop(true),

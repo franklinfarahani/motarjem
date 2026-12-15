@@ -145,6 +145,46 @@ fn render_windows_studio() {
                         );
                     }
                 }
+                if tab == Tab::Models && fa && zoom == 100 {
+                    AnyWindowHandle::from(window)
+                        .update(cx, |_, w, cx| {
+                            let input = studio.read(cx).search.clone();
+                            w.focus(&input.read(cx).focus);
+                            let caret_x = |w: &mut Window, cx: &mut App| {
+                                w.draw(cx).clear();
+                                input.update(cx, |s, cx| {
+                                    s.bounds_for_range(s.selected(), Bounds::default(), w, cx)
+                                        .expect("visible search caret")
+                                        .left()
+                                })
+                            };
+                            input.update(cx, |s, cx| s.replace(None, "ترجمه به فارسی", cx));
+                            let end = caret_x(w, cx);
+                            press("shift-right", w, cx);
+                            assert!(
+                                caret_x(w, cx) > end,
+                                "Right must move toward the start of Persian text"
+                            );
+                            let selection = input.read(cx).selection();
+                            assert_eq!(selection.range, 13..14);
+                            assert!(selection.reversed);
+                            press("backspace", w, cx);
+                            assert_eq!(input.read(cx).value(), "ترجمه به فارس");
+                            press("ctrl-z", w, cx);
+                            assert_eq!(input.read(cx).value(), "ترجمه به فارسی");
+                            press("ctrl-a", w, cx);
+                            input.update(cx, |s, cx| {
+                                s.replace(None, "MADLAD-400\r\nترجمه به فارسی", cx)
+                            });
+                            press("enter", w, cx);
+                            assert_eq!(input.read(cx).value(), "MADLAD-400 ترجمه به فارسی");
+                            assert!(caret_x(w, cx) > px(0.));
+                            input.update(cx, |s, cx| s.reset(cx));
+                            w.focus(&studio.read(cx).focus);
+                            w.draw(cx).clear();
+                        })
+                        .unwrap();
+                }
                 if tab == Tab::Fonts && fa && zoom == 150 {
                     AnyWindowHandle::from(window)
                         .update(cx, |_, w, cx| {

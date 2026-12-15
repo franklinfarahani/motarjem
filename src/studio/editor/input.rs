@@ -1,18 +1,47 @@
-//! In-app caption field. Cosmic Text owns shaping, hit testing, selection and
+//! Caption and search fields. Cosmic Text owns shaping, hit testing, selection and
 //! movement. GPUI sends Windows text input and IME ranges in UTF-16 units.
 use super::CaptionDraft;
 use crate::studio::{release_image, view::persian, windows::palette::colors};
 use cosmic_text::{
     Action as EditAction, Attrs, Buffer, Color, Cursor, Edit, Editor, Family, Metrics, Motion,
-    Selection, Shaping,
+    Selection, Shaping, Wrap,
 };
 use gpui::*;
 use image::{Frame, Rgba, RgbaImage};
 use std::ops::Range;
 use std::sync::Arc;
 
-pub struct CaptionInput {
-    pub(in crate::studio) draft: CaptionDraft,
+pub type CaptionInput = ShapedInput<CaptionDraft>;
+pub type SearchInput = ShapedInput<String>;
+
+pub trait InputContent: 'static {
+    const SINGLE_LINE: bool;
+    fn text(&self) -> &str;
+    fn set_text(&mut self, text: String);
+}
+
+impl InputContent for CaptionDraft {
+    const SINGLE_LINE: bool = false;
+    fn text(&self) -> &str {
+        &self.cue.text
+    }
+    fn set_text(&mut self, text: String) {
+        self.cue.text = text;
+    }
+}
+
+impl InputContent for String {
+    const SINGLE_LINE: bool = true;
+    fn text(&self) -> &str {
+        self
+    }
+    fn set_text(&mut self, text: String) {
+        *self = text;
+    }
+}
+
+pub struct ShapedInput<T> {
+    pub(in crate::studio) draft: T,
     pub focus: FocusHandle,
     typesetter: persian::Typesetter,
     editor: Editor<'static>,
@@ -21,15 +50,27 @@ pub struct CaptionInput {
     image: Option<Arc<RenderImage>>,
     dirty: bool,
     zoom: f32,
+    scroll_x: i32,
     undo: Vec<Editor<'static>>,
     redo: Vec<Editor<'static>>,
 }
 
-pub struct Changed;
-impl EventEmitter<Changed> for CaptionInput {}
+impl SearchInput {
+    pub(in crate::studio) fn reset(&mut self, cx: &mut Context<Self>) {
+        self.marked = None;
+        self.select(0..self.value().encode_utf16().count());
+        self.editor.delete_selection();
+        self.undo.clear();
+        self.redo.clear();
+        self.refresh(true, cx);
+    }
+}
 
-impl CaptionInput {
-    pub(in crate::studio) fn new(draft: CaptionDraft, cx: &mut Context<Self>) -> Self {
+pub struct Changed;
+impl<T: InputContent> EventEmitter<Changed> for ShapedInput<T> {}
+
+impl<T: InputContent> ShapedInput<T> {
+    pub(in crate::studio) fn new(draft: T, cx: &mut Context<Self>) -> Self {
         let mut typesetter = persian::Typesetter::new();
         let mut buffer = Buffer::new(&mut typesetter.fonts, Metrics::new(44., 76.));
         buffer.set_text(
@@ -38,11 +79,14 @@ impl CaptionInput {
             &Attrs::new().family(Family::Name("Noto Sans Arabic")),
             Shaping::Advanced,
         );
+        if T::SINGLE_LINE {
+            buffer.set_wrap(&mut typesetter.fonts, Wrap::None);
+        }
         let mut editor = Editor::new(buffer);
-        editor.insert_string(&draft.cue.text, None);
+        editor.insert_string(draft.text(), None);
         Self {
             draft,
-            focus: cx.focus_handle(),
+            focus: cx.focus_handle().tab_stop(T::SINGLE_LINE),
             typesetter,
             editor,
             marked: None,
@@ -50,13 +94,14 @@ impl CaptionInput {
             image: None,
             dirty: true,
             zoom: 1.,
+            scroll_x: 0,
             undo: vec![],
             redo: vec![],
         }
     }
 
     pub fn value(&self) -> &str {
-        &self.draft.cue.text
+        self.draft.text()
     }
 
     fn buffer_text(&self) -> String {
@@ -101,7 +146,7 @@ impl CaptionInput {
     }
 
     pub(in crate::studio) fn select(&mut self, range: Range<usize>) {
-        self.editor.set_selection(if range.is_empty() {
+        self.editor.set_selection(if range.start == range.end {
             Selection::None
         } else {
             Selection::Normal(self.cursor(range.start))
@@ -115,6 +160,14 @@ impl CaptionInput {
         self.offset(start)..self.offset(end)
     }
 
+    pub(in crate::studio) fn selection(&self) -> UTF16Selection {
+        let range = self.selected();
+        UTF16Selection {
+            reversed: !range.is_empty() && self.offset(self.editor.cursor()) == range.start,
+            range,
+        }
+    }
+
     fn snapshot(&mut self) {
         if self.undo.len() == 64 {
             self.undo.remove(0);
@@ -126,10 +179,14 @@ impl CaptionInput {
     pub(in crate::studio) fn refresh(&mut self, changed: bool, cx: &mut Context<Self>) {
         self.dirty = true;
         if changed {
-            self.draft.cue.text = self.buffer_text();
+            self.draft.set_text(self.buffer_text());
             cx.emit(Changed);
         }
         cx.notify();
+    }
+
+    pub(in crate::studio) fn replace_all(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.replace(Some(0..self.value().encode_utf16().count()), text, cx);
     }
 
     pub(in crate::studio) fn replace(
@@ -144,8 +201,9 @@ impl CaptionInput {
         if let Some(r) = range.or(self.marked.take()) {
             self.select(r);
         }
-        self.editor
-            .insert_string(&text.replace("\r\n", "\n").replace('\r', "\n"), None);
+        let newline = if T::SINGLE_LINE { " " } else { "\n" };
+        let text = text.replace("\r\n", newline).replace(['\r', '\n'], newline);
+        self.editor.insert_string(&text, None);
         self.refresh(true, cx);
     }
 
@@ -155,6 +213,10 @@ impl CaptionInput {
         let ctrl = m.control && !m.alt;
         let k = key.key.as_str();
         if self.marked.is_some() || m.alt || (ctrl && k == "enter") {
+            return;
+        }
+        if T::SINGLE_LINE && k == "enter" {
+            cx.stop_propagation();
             return;
         }
         let motion = match k {
@@ -230,7 +292,7 @@ impl CaptionInput {
     }
 
     fn mouse(&mut self, pos: Point<Pixels>, count: usize, cx: &mut Context<Self>) {
-        let x = (f32::from(pos.x - self.bounds.left()) * 2.) as i32;
+        let x = (f32::from(pos.x - self.bounds.left()) * 2.) as i32 + self.scroll_x;
         let y = (f32::from(pos.y - self.bounds.top()) * 2.) as i32;
         let action = match count {
             0 => EditAction::Drag { x, y },
@@ -247,6 +309,41 @@ impl CaptionInput {
         cx.notify();
     }
 
+    fn caret_position(&self) -> Option<(i32, i32)> {
+        self.editor.cursor_position().or_else(|| {
+            // In a mixed-direction line, the logical end can be in the middle
+            // of the visual glyph list. Cosmic Text 0.14 only checks its last glyph.
+            let cursor = self.editor.cursor();
+            self.editor.with_buffer(|b| {
+                b.layout_runs()
+                    .filter(|run| run.line_i == cursor.line)
+                    .find_map(|run| {
+                        let glyph = run.glyphs.iter().find(|g| g.end == cursor.index)?;
+                        let x = if glyph.level.is_rtl() {
+                            glyph.x
+                        } else {
+                            glyph.x + glyph.w
+                        };
+                        Some((x as i32, run.line_top as i32))
+                    })
+            })
+        })
+    }
+
+    fn caret_bounds(&self, bounds: Bounds<Pixels>) -> Option<Bounds<Pixels>> {
+        let (x, y) = self.caret_position()?;
+        let (top, height) = if T::SINGLE_LINE {
+            let height = px(20. * self.zoom);
+            ((bounds.size.height - height) / 2., height)
+        } else {
+            (px(y as f32 / 2.), px(40. * self.zoom))
+        };
+        Some(Bounds::new(
+            bounds.origin + point(px((x - self.scroll_x) as f32 / 2.), top),
+            size(px(1.5), height),
+        ))
+    }
+
     fn paint(&mut self, bounds: Bounds<Pixels>, window: &mut Window) {
         let zoom = f32::from(window.rem_size()) / 18.;
         let resize = self.bounds.size != bounds.size || self.zoom != zoom;
@@ -259,26 +356,44 @@ impl CaptionInput {
             self.editor.with_buffer_mut(|b| {
                 b.set_metrics_and_size(
                     &mut t.fonts,
-                    Metrics::new(46. * zoom, 80. * zoom),
+                    if T::SINGLE_LINE {
+                        Metrics::new(32. * zoom, h as f32)
+                    } else {
+                        Metrics::new(46. * zoom, 80. * zoom)
+                    },
                     Some((w - 3) as f32),
                     Some(h as f32),
                 )
             });
             self.editor.shape_as_needed(&mut t.fonts, false);
+            // Cosmic Text draws unwrapped runs in buffer coordinates. Keep the caret
+            // visible on either side and use the same offset for clicks and IME bounds.
+            if T::SINGLE_LINE {
+                let x = self.caret_position().map_or(0, |p| p.0);
+                let width = w as i32 - 3;
+                let fits = self
+                    .editor
+                    .with_buffer(|b| b.layout_runs().all(|r| r.line_w <= width as f32));
+                self.scroll_x = if fits {
+                    0
+                } else {
+                    self.scroll_x.clamp(x - width, x)
+                };
+            }
             let mut pixels = RgbaImage::new(w, h);
             let palette = colors();
             let color = |rgb: u32| Color::rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8);
             let ink = color(palette.ink);
-            let caret = color(palette.accent);
+            let t = &mut self.typesetter;
             self.editor.draw(
                 &mut t.fonts,
                 &mut t.cache,
                 ink,
-                caret,
+                Color::rgba(0, 0, 0, 0),
                 color(palette.primary),
                 color(palette.on_primary),
                 |x, y, width, height, c| {
-                    let width = if c == caret && width == 1 { 3 } else { width };
+                    let x = x - self.scroll_x;
                     for yy in y.max(0)..(y + height as i32).min(h as i32) {
                         for xx in x.max(0)..(x + width as i32).min(w as i32) {
                             let dst = pixels.get_pixel_mut(xx as u32, yy as u32);
@@ -296,6 +411,11 @@ impl CaptionInput {
         if let Some(image) = &self.image {
             let _ = window.paint_image(bounds, Default::default(), image.clone(), 0, false);
         }
+        if self.focus.is_focused(window)
+            && let Some(caret) = self.caret_bounds(bounds)
+        {
+            window.paint_quad(fill(caret.intersect(&bounds), rgb(colors().accent)));
+        }
     }
 
     pub fn release(&mut self, cx: &mut Context<Self>) {
@@ -305,12 +425,12 @@ impl CaptionInput {
     }
 }
 
-impl Render for CaptionInput {
+impl<T: InputContent> Render for ShapedInput<T> {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let entity = cx.entity();
         let focus = self.focus.clone();
         div()
-            .id("caption-input")
+            .id("shaped-input")
             .track_focus(&self.focus)
             .size_full()
             .cursor_text()
@@ -344,7 +464,7 @@ impl Render for CaptionInput {
     }
 }
 
-impl EntityInputHandler for CaptionInput {
+impl<T: InputContent> EntityInputHandler for ShapedInput<T> {
     fn text_for_range(
         &mut self,
         range: Range<usize>,
@@ -364,11 +484,7 @@ impl EntityInputHandler for CaptionInput {
         _: &mut Window,
         _: &mut Context<Self>,
     ) -> Option<UTF16Selection> {
-        let range = self.selected();
-        Some(UTF16Selection {
-            reversed: !range.is_empty() && self.offset(self.editor.cursor()) == range.start,
-            range,
-        })
+        Some(self.selection())
     }
     fn marked_text_range(&self, _: &mut Window, _: &mut Context<Self>) -> Option<Range<usize>> {
         self.marked.clone()
@@ -410,11 +526,7 @@ impl EntityInputHandler for CaptionInput {
         _: &mut Window,
         _: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
-        let (x, y) = self.editor.cursor_position()?;
-        Some(Bounds::new(
-            bounds.origin + point(px(x as f32 / 2.), px(y as f32 / 2.)),
-            size(px(2.), px(40. * self.zoom)),
-        ))
+        self.caret_bounds(bounds)
     }
     fn character_index_for_point(
         &mut self,
@@ -424,7 +536,12 @@ impl EntityInputHandler for CaptionInput {
     ) -> Option<usize> {
         let p = self.bounds.localize(&point)?;
         self.editor
-            .with_buffer(|b| b.hit(f32::from(p.x) * 2., f32::from(p.y) * 2.))
+            .with_buffer(|b| {
+                b.hit(
+                    f32::from(p.x) * 2. + self.scroll_x as f32,
+                    f32::from(p.y) * 2.,
+                )
+            })
             .map(|c| self.offset(c))
     }
 }

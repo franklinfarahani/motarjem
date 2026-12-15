@@ -19,7 +19,7 @@ public static class StudioWindow {
         if (!SetWindowPos(h, IntPtr.Zero, -30000, 0, compact ? 950 : 1100, compact ? 620 : 780, NoZOrder | NoActivate | Show))
             throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
     }
-    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int msg, int key, int data);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool PostMessage(IntPtr h, int msg, int key, int data);
     [StructLayout(LayoutKind.Sequential)]
     struct Point { public int X, Y; }
     [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr h, ref Point point);
@@ -368,8 +368,19 @@ function Test-Studio([string]$Video, [switch]$Invalid) {
             Invoke-Control 'فارسی'
             $null = Wait-Control 'نتیجه‌ای پیدا نشد. عبارت دیگری جستجو کنید.'
             Toggle-Control 'فقط نصب‌شده‌ها'
-            $search = (Wait-Control 'جستجوی دانلودها').GetCurrentPattern([ValuePattern]::Pattern)
-            $search.SetValue('محاوره‌ای')
+            Invoke-Control 'پاک کردن جستجو'
+            $null = Wait-Control 'گفتار به متن'
+            $field = Wait-Control 'جستجوی دانلودها'
+            Wait-Focus $field
+            $search = $field.GetCurrentPattern([ValuePattern]::Pattern)
+            foreach ($ch in 'محاوره‌ای'.ToCharArray()) {
+                if (![StudioWindow]::PostMessage($h, 0x102, [int]$ch, 1)) { throw 'WM_CHAR failed' }
+            }
+            $deadline = [DateTime]::UtcNow.AddSeconds(5)
+            while (![string]::Equals($search.Current.Value, 'محاوره‌ای', [StringComparison]::Ordinal)) {
+                if ([DateTime]::UtcNow -ge $deadline) { throw "Unexpected search text '$($search.Current.Value)'" }
+                Start-Sleep -Milliseconds 50
+            }
             $null = Wait-Control 'Marian EN → FA • محاوره‌ای'
             Invoke-Control 'English'
             $null = Wait-Control 'No matches. Try a different search.'

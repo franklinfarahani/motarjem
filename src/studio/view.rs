@@ -707,7 +707,7 @@ impl Render for Studio {
             .child(self.title_bar(title_height))
             .child(self.header(cx))
             .child(if self.tab != Tab::Studio {
-                self.downloads(window.viewport_size(), cx)
+                self.downloads(window, cx)
             } else if setup {
                 self.video_setup(window, cx)
             } else {

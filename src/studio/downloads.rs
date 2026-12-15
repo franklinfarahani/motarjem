@@ -6,9 +6,7 @@ use gpui::{prelude::FluentBuilder, *};
 use gpui_component::{
     Icon, IconName, Sizable,
     button::{ButtonCustomVariant, ButtonVariants},
-    h_flex,
-    input::Input,
-    v_flex,
+    h_flex, v_flex,
 };
 use image::{Frame, GrayImage, Rgba, RgbaImage};
 use motarjem::{
@@ -314,8 +312,10 @@ impl Studio {
         }
         self.packs_scroll.set_offset(Default::default());
         self.installed_only = false;
-        self.search
-            .update(cx, |state, cx| state.set_value("", window, cx));
+        if self.search.read(cx).focus.is_focused(window) {
+            window.focus(&self.focus);
+        }
+        self.search.update(cx, |field, cx| field.reset(cx));
         cx.notify();
     }
 
@@ -685,7 +685,57 @@ impl Studio {
         catalog::role(id) == Some(Role::Translation)
     }
 
-    pub fn downloads(&self, viewport: Size<Pixels>, cx: &Context<Self>) -> Div {
+    fn search_box(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement {
+        let field = self.search.read(cx);
+        let palette = colors();
+        let border = if field.focus.is_focused(window) {
+            palette.focus
+        } else {
+            palette.track
+        };
+        let scale = self.scale();
+        h_flex()
+            .flex_1()
+            .min_w_0()
+            .h(px(32. * scale))
+            .rounded_lg()
+            .bg(rgb(palette.canvas))
+            .border_1()
+            .border_color(rgb(border))
+            .px(px(8. * scale))
+            .gap_1()
+            .when(self.prefs.fa, |v| v.flex_row_reverse())
+            .child(
+                div().flex_1().min_w_0().h_full().child(
+                    self.access
+                        .expose(
+                            "search",
+                            accesskit::Role::SearchInput,
+                            self.tr("Search downloads", "جستجوی دانلودها"),
+                            self.search.clone(),
+                        )
+                        .shaped_input(self.search.clone(), cx),
+                ),
+            )
+            .when(!field.value().is_empty(), |v| {
+                v.child(
+                    self.control("clear-search")
+                        .ghost()
+                        .small()
+                        .icon(IconName::CircleX)
+                        .tooltip(self.tr("Clear search", "پاک کردن جستجو"))
+                        .on_click(cx.listener(|s, _, w, cx| {
+                            s.search.update(cx, |field, cx| {
+                                field.replace_all("", cx);
+                                w.focus(&field.focus);
+                            });
+                        })),
+                )
+            })
+    }
+
+    pub fn downloads(&self, window: &Window, cx: &Context<Self>) -> Div {
+        let viewport = window.viewport_size();
         let compact = f32::from(viewport.height) < 545. * self.scale();
         // Allow for the table margins and padding, action columns and longest description.
         let stacked = f32::from(viewport.width) - 70.
@@ -905,18 +955,7 @@ impl Studio {
             .when(!compact, |v| {
                 v.child(self.text(self.tr("Search", "جستجو"), 14., colors().soft, 90.))
             })
-            .child(
-                div().flex_1().min_w_0().child(
-                    self.access
-                        .expose(
-                            "search",
-                            accesskit::Role::SearchInput,
-                            self.tr("Search downloads", "جستجوی دانلودها"),
-                            Input::new(&self.search).cleanable(true),
-                        )
-                        .text_input(self.search.clone(), cx),
-                ),
-            )
+            .child(self.search_box(window, cx))
             .child(
                 self.pill(
                     "installed",

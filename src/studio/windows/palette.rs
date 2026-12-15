@@ -287,6 +287,7 @@ impl Studio {
             release_image(image, cx);
         }
         self.clear_line_images(cx);
+        self.search.update(cx, |input, cx| input.recolor(cx));
         if let Some(draft) = &self.draft {
             draft.update(cx, |input, cx| input.recolor(cx));
         }

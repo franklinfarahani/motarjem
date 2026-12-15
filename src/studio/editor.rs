@@ -9,8 +9,7 @@ use draft::CaptionDraft;
 pub(super) use draft::Change;
 use gpui::{prelude::FluentBuilder, *};
 use gpui_component::{button::ButtonVariants, h_flex, v_flex};
-pub(super) use input::CaptionInput;
-use input::Changed;
+pub(super) use input::{CaptionInput, Changed, InputContent, SearchInput, ShapedInput};
 use motarjem::media::clock;
 use std::time::Duration;
 
@@ -158,7 +157,7 @@ impl Studio {
                                 self.tr("Caption text", "متن زیرنویس"),
                                 input.clone(),
                             )
-                            .caption(input, cx),
+                            .shaped_input(input, cx),
                     ),
             )
             .when_some(warning, |v, message| {

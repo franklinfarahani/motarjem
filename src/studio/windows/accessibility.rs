@@ -267,7 +267,11 @@ impl Accessible {
         )
     }
 
-    pub fn caption(mut self, input: Entity<editor::CaptionInput>, cx: &App) -> Self {
+    pub fn shaped_input<T: editor::InputContent>(
+        mut self,
+        input: Entity<editor::ShapedInput<T>>,
+        cx: &App,
+    ) -> Self {
         let field = input.read(cx);
         let value = field.value();
         let run_id = NodeId(!self.id.0);
@@ -292,11 +296,17 @@ impl Accessible {
             node: run_id,
             character_index: char::decode_utf16(value.encode_utf16().take(end)).count(),
         };
-        let range = field.selected();
+        let selection = field.selection();
+        let range = selection.range;
+        let (anchor, focus) = if selection.reversed {
+            (range.end, range.start)
+        } else {
+            (range.start, range.end)
+        };
         let node = self.node();
         node.set_text_selection(accesskit::TextSelection {
-            anchor: pos(range.start),
-            focus: pos(range.end),
+            anchor: pos(anchor),
+            focus: pos(focus),
         });
         node.push_child(run_id);
         node.set_value(value);
@@ -305,9 +315,7 @@ impl Accessible {
         self.run = Some((run_id, run));
         self.action(field.focus.clone(), move |request, _, cx| {
             input.update(cx, |s, cx| match request.data {
-                Some(ActionData::Value(value)) => {
-                    s.replace(Some(0..s.value().encode_utf16().count()), &value, cx)
-                }
+                Some(ActionData::Value(value)) => s.replace_all(&value, cx),
                 Some(ActionData::SetTextSelection(selection)) => {
                     let text = s.value();
                     let offset = |p: accesskit::TextPosition| {
