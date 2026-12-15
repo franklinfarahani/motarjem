@@ -1,4 +1,6 @@
 [package]
+publish.workspace = true
+license-file.workspace = true
 name = "motarjem_ct2"
 version = "0.1.0"
 edition = "2024"

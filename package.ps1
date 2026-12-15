@@ -5,6 +5,7 @@ $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
     & ./native/prepare.ps1
+    & ./.github/notices.ps1 -WorkerOnly:$WorkerOnly
     $workerTarget = if ($env:CARGO_TARGET_DIR) {
         $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($env:CARGO_TARGET_DIR)
     } else {
@@ -13,6 +14,7 @@ try {
     cargo build --release --locked --manifest-path native/Cargo.toml --target-dir $workerTarget
     if ($LASTEXITCODE) { throw 'Native caption engine build failed' }
     $runtime = Join-Path $PWD 'target/native/runtime'
+    Copy-Item -LiteralPath LICENSE,native/Silero-LICENSE.txt -Destination $runtime -Force
     Copy-Item -LiteralPath (Join-Path $workerTarget 'release/motarjem-worker.exe') -Destination $runtime -Force
 
     # Use the toolchain's redistributable files, never copies from System32.
@@ -32,7 +34,8 @@ try {
     # Never include a model folder or an entire dependency archive in the release.
     $files = @('motarjem-worker.exe','ctranslate2.dll','libiomp5md.dll','onnxruntime.dll',
         'onnxruntime_providers_shared.dll','silero_vad_v6.onnx','CTranslate2-LICENSE.txt',
-        'onnxruntime-LICENSE.txt','onnxruntime-ThirdPartyNotices.txt','faster_whisper-1.2.1-LICENSE.txt') + $crtFiles
+        'onnxruntime-LICENSE.txt','onnxruntime-ThirdPartyNotices.txt','faster_whisper-1.2.1-LICENSE.txt',
+        'Intel-license.txt','Intel-third-party-programs.txt','Silero-LICENSE.txt','LICENSE','Rust-NOTICES.txt') + $crtFiles
     $temp = Join-Path $PWD "target/native/$([guid]::NewGuid()).tmp"
     $archive = [IO.Compression.ZipFile]::Open($temp, 'Create')
     try {
@@ -63,7 +66,14 @@ try {
         $dest = New-Item -ItemType Directory -Path "dist/Motarjem-$([guid]::NewGuid())"
         Copy-Item "$DesktopTarget/release/motarjem.exe" "$dest/Motarjem.exe"
     }
-    Copy-Item assets/OFL.txt,assets/Inter-OFL.txt,README.md,"$runtime/vcruntime140.dll" -Destination $dest -Force
+    Copy-Item LICENSE,target/Rust-NOTICES.txt,assets/OFL.txt,assets/Inter-OFL.txt,assets/Lucide-LICENSE.txt,README.md,"$runtime/vcruntime140.dll" -Destination $dest -Force
+    $licenses = & "$dest/Motarjem.exe" --licenses | Out-String
+    if ($LASTEXITCODE) { throw 'Could not read the standalone executable licenses' }
+    foreach ($notice in 'Commons Clause','gpui [0-9]','SIL OPEN FONT LICENSE','Lucide Icons','Cole Bemis') {
+        if ($licenses -notmatch $notice) { throw "Missing notice in standalone executable: $notice" }
+    }
+    $readmeAssets = New-Item -ItemType Directory -Path (Join-Path $dest 'assets') -Force
+    Copy-Item -LiteralPath assets/motarjem.svg,assets/editor.png,assets/editor-fa.png -Destination $readmeAssets.FullName -Force
     Copy-Item target/native/caption.zip dist/caption.zip -Force
     Write-Output "$dest/Motarjem.exe"
 } finally { Pop-Location }

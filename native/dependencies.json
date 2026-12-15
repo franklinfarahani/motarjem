@@ -8,6 +8,10 @@
     "sha": "0178e9b98744e2ee9e4cfe470b91dc28a83720e9f52fdb7c26bc5356cd341316"
   },
   {
+    "url": "https://api.nuget.org/v3-flatcontainer/intelopenmp.redist.win/2025.3.0.640/intelopenmp.redist.win.2025.3.0.640.nupkg",
+    "sha": "a4212c4aec3e528864d56d8b0c87103cd5c21a888d1985124909a1f85624a449"
+  },
+  {
     "url": "https://files.pythonhosted.org/packages/05/99/49ee85903dee060d9f08297b4a342e5e0bcfca2f027a07b4ee0a38ab13f9/faster_whisper-1.2.1-py3-none-any.whl",
     "sha": "79a66ad50688c0b794dd501dc340a736992a6342f7f95e5811be60b5224a26a7"
   },
