@@ -25,15 +25,7 @@
   <a href="https://github.com/franklinfarahani/motarjem/releases/latest"><img src="https://img.shields.io/github/v/release/franklinfarahani/motarjem" alt="Latest release"></a>
 </p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/editor.png">
-  <img src="assets/editor-light.png" width="100%" alt="Motarjem showing a gold Farsi caption over the Pillars of Creation, the matching transcript line and the Gold Pop preset">
-</picture>
-
-<p align="center">
-  <a href="assets/editor-light.png">Light mode</a> ·
-  <a href="assets/editor.png">Dark mode</a>
-</p>
+<img src="assets/editor.png" width="100%" alt="Motarjem in light and dark mode, showing a gold Farsi caption over the Pillars of Creation, the timed transcript and the Gold Pop preset">
 
 ## First use
 
@@ -121,22 +113,11 @@ You can preview a silent video, but caption generation needs speech. If the vide
 
 ۴. پیش از بستن برنامه، برای ذخیرهٔ ویدیو با زیرنویس چسبیده «خروجی MP4» و برای دریافت فایل جداگانهٔ زیرنویس «ذخیرهٔ SRT» را انتخاب کنید.
 
+طبق [مجوز مترجم](#license) می‌توانید از ویدیوهایی که با این برنامه می‌سازید درآمد کسب کنید، آن‌ها را در دوره‌های پولی به کار ببرید یا به مشتری بفروشید. برای استفاده از محتوای اصلی، مدل‌ها و سایر منابع باید مجوزهای مربوط به آن‌ها را هم رعایت کنید.
+
 </div>
 
-<details>
-<summary dir="rtl" lang="fa">نمای برنامه به فارسی</summary>
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/editor-fa-dark.png">
-  <img src="assets/editor-fa.png" width="100%" alt="نمای فارسی مترجم با زیرنویس طلایی روی تصویر ستون‌های آفرینش، متن زمان‌بندی‌شده و تنظیمات زیرنویس">
-</picture>
-
-<p align="center" dir="rtl" lang="fa">
-  <a href="assets/editor-fa.png">حالت روشن</a> ·
-  <a href="assets/editor-fa-dark.png">حالت تیره</a>
-</p>
-
-</details>
+<img src="assets/editor-fa.png" width="100%" alt="نمای فارسی مترجم در حالت روشن و تیره با زیرنویس طلایی روی تصویر ستون‌های آفرینش، متن زمان‌بندی‌شده و تنظیمات زیرنویس">
 
 ## Local models
 
@@ -333,9 +314,11 @@ Packaging copies the Visual C++ runtime from Visual Studio into the portable fol
 
 ## License
 
+**You can use videos you make with Motarjem commercially.** You can monetize them on YouTube, include them in paid courses or sell finished videos to clients. Make sure you have the rights to your source material and follow the terms of any third-party models and assets you use.
+
 Motarjem's own code is source-available under the [Apache License 2.0 with Commons Clause 1.0](https://github.com/franklinfarahani/motarjem/blob/main/LICENSE). You can use it at work, modify it and share free forks. Keep the license, including the Commons Clause, and mark files you change.
 
-You cannot charge for Motarjem or for a product or service that derives all or a substantial part of its value from Motarjem's functionality. This includes paid access to a hosted copy. A larger commercial product can include Motarjem as a minor feature. The [Commons Clause FAQ](https://commonsclause.com/) explains that distinction.
+The Commons Clause prohibits selling Motarjem or charging for a product or service whose value comes entirely or substantially from Motarjem's functionality. Paid access to a hosted copy is one example. See the [Commons Clause FAQ](https://commonsclause.com/).
 
 Third-party code, fonts, models and artwork retain their own terms. Each package includes its own notices. To read the licenses in a standalone or updated executable, run `.\Motarjem.exe --licenses | Out-Host` in PowerShell. To report a security issue, see [SECURITY.md](https://github.com/franklinfarahani/motarjem/blob/main/SECURITY.md).
 
