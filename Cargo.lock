@@ -3732,7 +3732,7 @@ dependencies = [
  "sha2 0.10.9",
  "tempfile",
  "ttf-parser 0.25.1",
- "windows-sys 0.59.0",
+ "windows-sys 0.101.0",
  "zip",
 ]
 
@@ -5255,7 +5255,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.4.15",
- "windows-sys 0.59.0",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
