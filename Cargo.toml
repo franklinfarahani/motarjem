@@ -22,7 +22,7 @@ rodio = { version = "0.20.1", default-features = false }
 async-channel = "2"
 ttf-parser = "0.25"
 image = { version = "0.25", default-features = false, features = ["png"] }
-cosmic-text = "0.14"
+cosmic-text = "0.19"
 raw-window-handle = "0.6"
 ring = "0.17"
 semver = "1"
