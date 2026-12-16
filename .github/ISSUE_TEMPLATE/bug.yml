@@ -1,0 +1,46 @@
+name: Bug report
+description: Report a problem with captions, downloads, playback or export.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English and Farsi are welcome. For security concerns, follow [SECURITY.md](https://github.com/franklinfarahani/motarjem/blob/main/SECURITY.md).
+        Remove tokens, personal paths and private content before posting.
+  - type: input
+    id: version
+    attributes:
+      label: Motarjem version
+      description: Give the release version or the commit you built.
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: Run winver to find the version and OS build.
+    validations:
+      required: true
+  - type: input
+    id: models
+    attributes:
+      label: Spoken language and selected models
+      description: For caption problems, include the quality preset or the speech and translation models.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Start with opening the app or loading a video.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What did you expect and what happened instead?
+      description: Include a short example with a timestamp if the problem affects captions.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error message or relevant log excerpt
+      render: text

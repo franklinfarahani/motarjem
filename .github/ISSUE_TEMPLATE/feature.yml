@@ -1,0 +1,25 @@
+name: Feature request
+description: Suggest an improvement to a Motarjem workflow.
+body:
+  - type: markdown
+    attributes:
+      value: English and Farsi are welcome. Use sample text or screenshots you can share publicly.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the task and where you get stuck today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: How should Motarjem handle it?
+      description: Walk through the steps you would take and the result you expect.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What do you do today?
+      description: Describe any workaround and what it costs you.

@@ -1,6 +1,6 @@
 # Reporting a security issue
 
-Please report suspected vulnerabilities privately. Use [GitHub security advisories](https://github.com/franklinfarahani/motarjem/security/advisories/new) when available. Otherwise, email the maintainer using the author address on [the original release commit](https://github.com/franklinfarahani/motarjem/commit/69e7a10e953190fa66c49538b800c56ab88e2cd7.patch).
+Use [Report a vulnerability](https://github.com/franklinfarahani/motarjem/security/advisories/new) to send a private report. If the form is unavailable, open a blank issue titled "Private reporting contact requested" and ask the maintainer for a private channel. Leave all details of the vulnerability out of the issue.
 
 Include the Motarjem version, Windows version, affected component and steps to reproduce the problem. Describe the impact and whether the issue affects installation, updates, imported files or export.
 

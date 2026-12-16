@@ -73,7 +73,7 @@ try {
         if ($licenses -notmatch $notice) { throw "Missing notice in standalone executable: $notice" }
     }
     $readmeAssets = New-Item -ItemType Directory -Path (Join-Path $dest 'assets') -Force
-    Copy-Item -LiteralPath assets/motarjem.svg,assets/editor.png,assets/editor-fa.png -Destination $readmeAssets.FullName -Force
+    Copy-Item -LiteralPath assets/motarjem.svg,assets/editor.png,assets/editor-light.png,assets/editor-fa.png,assets/editor-fa-dark.png -Destination $readmeAssets.FullName -Force
     Copy-Item target/native/caption.zip dist/caption.zip -Force
     Write-Output "$dest/Motarjem.exe"
 } finally { Pop-Location }

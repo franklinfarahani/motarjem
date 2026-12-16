@@ -11,20 +11,37 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/franklinfarahani/motarjem/releases"><strong>Releases</strong></a> ·
+  <a href="https://github.com/franklinfarahani/motarjem/releases/latest/download/Motarjem-windows-x64.zip"><strong>Download for Windows x64</strong></a> ·
+  <a href="https://github.com/franklinfarahani/motarjem/releases">Releases</a> ·
   <a href="#first-use">Quick start</a> ·
   <a href="#local-models">Models</a> ·
   <a href="#development">Build</a> ·
+  <a href="https://github.com/franklinfarahani/motarjem/blob/main/CONTRIBUTING.md">Contribute</a> ·
   <a href="#فارسی" lang="fa">فارسی</a>
 </p>
 
-<img src="assets/editor.png" width="100%" alt="Motarjem in dark mode with a Farsi caption over the Pillars of Creation, its timed transcript and controls for font, color and position">
+<p align="center">
+  <a href="https://github.com/franklinfarahani/motarjem/actions/workflows/checks.yml"><img src="https://github.com/franklinfarahani/motarjem/actions/workflows/checks.yml/badge.svg?branch=main" alt="Windows checks on main"></a>
+  <a href="https://github.com/franklinfarahani/motarjem/releases/latest"><img src="https://img.shields.io/github/v/release/franklinfarahani/motarjem" alt="Latest release"></a>
+</p>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/editor.png">
+  <img src="assets/editor-light.png" width="100%" alt="Motarjem showing a gold Farsi caption over the Pillars of Creation, the matching transcript line and the Gold Pop preset">
+</picture>
+
+<p align="center">
+  <a href="assets/editor-light.png">Light mode</a> ·
+  <a href="assets/editor.png">Dark mode</a>
+</p>
 
 ## First use
 
 Your video, audio and transcript stay on your PC. Once you have the tools and models for your language, you can generate captions and export offline.
 
-**Install the portable app.** Extract `Motarjem-windows-x64.zip` to a writable folder. Keep `vcruntime140.dll` beside `Motarjem.exe` and launch the app. For private releases, [sign in with GitHub CLI](#app-updates) to download the engine.
+**Install the portable app.** Extract [Motarjem-windows-x64.zip](https://github.com/franklinfarahani/motarjem/releases/latest/download/Motarjem-windows-x64.zip) to a writable folder. Keep `vcruntime140.dll` beside `Motarjem.exe` and launch the app.
+
+> Caption presets, outline and box controls, and the Persian numerals switch require version 0.5.0 or later. Check the [latest release](https://github.com/franklinfarahani/motarjem/releases/latest) for the current download.
 
 > **Upgrading from v0.3.1?** Update the app, then install **Caption engine** under **Downloads → Tools**. Version 0.4.0 is the first release with the native engine. The updater replaces only the app.
 
@@ -90,7 +107,11 @@ You can preview a silent video, but caption generation needs speech. If the vide
 
 ## فارسی
 
-برای تغییر زبان برنامه، در نوار بالا «فارسی» را انتخاب کنید. ویدیو و متن زیرنویس روی رایانهٔ شما می‌مانند. پس از نصب ابزارها و مدل‌ها می‌توانید بدون اینترنت هم زیرنویس بسازید.
+[نسخهٔ ویندوز ۶۴ بیتی](https://github.com/franklinfarahani/motarjem/releases/latest/download/Motarjem-windows-x64.zip) را دانلود کنید، همهٔ فایل‌ها را از حالت فشرده خارج کنید و `Motarjem.exe` را اجرا کنید. برای تغییر زبان برنامه، در نوار بالا «فارسی» را انتخاب کنید.
+
+برای استفاده از سبک‌های آماده، تنظیم دورخط و کادر زیرنویس و انتخاب نمایش ارقام فارسی، به نسخهٔ ۰٫۵٫۰ یا جدیدتر نیاز دارید.
+
+ویدیو و متن زیرنویس روی رایانهٔ شما می‌مانند. پس از نصب ابزارها و مدل‌ها می‌توانید بدون اینترنت هم زیرنویس بسازید.
 
 ۱. ویدیو را داخل برنامه بکشید. اگر زبان گفتار فارسی است، «فارسی» را انتخاب کنید تا نیازی به دانلود مدل ترجمه نباشد.
 
@@ -105,7 +126,15 @@ You can preview a silent video, but caption generation needs speech. If the vide
 <details>
 <summary dir="rtl" lang="fa">نمای برنامه به فارسی</summary>
 
-<img src="assets/editor-fa.png" width="100%" alt="نمای ویرایش زیرنویس فارسی در حالت روشن با فهرست زمان‌بندی و تنظیمات قلم و موقعیت">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/editor-fa-dark.png">
+  <img src="assets/editor-fa.png" width="100%" alt="نمای فارسی مترجم با زیرنویس طلایی روی تصویر ستون‌های آفرینش، متن زمان‌بندی‌شده و تنظیمات زیرنویس">
+</picture>
+
+<p align="center" dir="rtl" lang="fa">
+  <a href="assets/editor-fa.png">حالت روشن</a> ·
+  <a href="assets/editor-fa-dark.png">حالت تیره</a>
+</p>
 
 </details>
 
@@ -176,13 +205,22 @@ When upgrading from a Python-based build, install **Caption engine** first. If M
 
 ## App updates
 
-Release builds check GitHub at startup. For private releases, you need repository access. Install [GitHub CLI](https://cli.github.com/) in its standard Windows location and run `gh auth login` for github.com on each PC. Motarjem uses that session to fetch private updates and the caption engine. Public releases need no sign-in.
+Release builds check GitHub at startup. Public releases and caption engine downloads require no sign-in.
+
+<details>
+<summary>Using a private release?</summary>
+
+You need repository access. Install [GitHub CLI](https://cli.github.com/) in its default Windows location and run `gh auth login` for github.com on each PC. Motarjem uses that session to download the caption engine and app updates.
+
+</details>
 
 Use the arrow beside the zoom controls to check again. Hover over a highlighted arrow for the version and size. Click to download. **Export your edits** before clicking again to install and restart.
 
 Cancelling the download leaves your current version in place. If an update won't start, close Motarjem and restore `Motarjem.exe.previous` as `Motarjem.exe`. Local builds without a release feed omit the update button.
 
 ## Development
+
+Read the [contributor guide](https://github.com/franklinfarahani/motarjem/blob/main/CONTRIBUTING.md) to report a bug, suggest a feature or choose the checks for your change.
 
 Motarjem uses Rust, GPUI 0.2.2 and gpui-component 0.5.1. A separate Rust worker runs speech recognition and translation on the CPU. It keeps active models in memory and exits after 90 seconds of inactivity.
 
@@ -217,7 +255,9 @@ Run both Cargo workspaces after packaging. The worker tests need the native DLLs
 
 ```powershell
 cargo fmt --check
-cargo clippy --locked --all-targets -- -D warnings
+cargo fmt --manifest-path native/Cargo.toml --all --check
+cargo clippy --release --locked --all-targets -- -D warnings
+cargo clippy --release --locked --manifest-path native/Cargo.toml --workspace --all-targets -- -D warnings
 cargo test --release --locked
 
 $env:PATH = "$PWD/target/native/runtime;$env:PATH"
@@ -271,7 +311,9 @@ The manifests in `assets/` pin the fonts and model files. To refresh the font ga
 <details>
 <summary><strong>Release tags, signing and distribution</strong></summary>
 
-The [Windows release workflow](https://github.com/franklinfarahani/motarjem/blob/main/.github/workflows/release.yml) publishes releases with the repository's visibility. Restrict who can push release tags or change the workflow. Keep the same Ed25519 key across releases. Replacing it breaks trust for existing installations.
+The [Windows release workflow](https://github.com/franklinfarahani/motarjem/blob/main/.github/workflows/release.yml) publishes releases with the repository's visibility. Keep the same Ed25519 key across releases. Replacing it breaks trust for existing installations.
+
+When setting up a public repository, require the `windows` check on `main`, block force pushes and deletion, and restrict who can create or change `v*` tags and edit release workflows. Enable private vulnerability reporting and verify the link in [SECURITY.md](https://github.com/franklinfarahani/motarjem/blob/main/SECURITY.md).
 
 **Only for a new repository without a signing key**, use Node.js 22 and GitHub CLI in Git Bash from the repository root. Store the base64-encoded PKCS#8 key in a private folder outside the checkout and keep a secure backup.
 
@@ -280,8 +322,8 @@ node .github/release.mjs keygen > ../motarjem-signing-key.txt
 gh secret set MOTARJEM_SIGNING_KEY < ../motarjem-signing-key.txt
 ```
 
-1. Set a new stable version in `Cargo.toml`. Run `cargo check` to refresh `Cargo.lock`, then commit and push both files with the code.
-2. Update `.github/release-notes.md` before tagging. Wait for **Windows checks** on `main` to pass. Push a matching tag at the tip of `main`, for example `git tag v0.4.0` followed by `git push origin v0.4.0`. Ordinary branch pushes do not publish releases.
+1. Set a new stable version in `Cargo.toml`. Run `cargo check` to refresh `Cargo.lock`. Update `.github/release-notes.md` and include all three files in the release change.
+2. Wait for **Windows checks** on `main` to pass. Push a matching tag at the tip of `main`, for example `git tag v0.5.0` followed by `git push origin v0.5.0`. Ordinary branch pushes do not publish releases.
 3. The workflow embeds the repository and public key, tests both workspaces, signs the version, target, size and SHA-256 digest, then verifies the manifest with the client. This signature is separate from Windows Authenticode.
 4. Verify all four assets. First installations use `Motarjem-windows-x64.zip`. The engine ships separately as `caption.zip`. The updater needs `update.json` and `Motarjem.exe`. Builds that predate the updater need a manual upgrade.
 
