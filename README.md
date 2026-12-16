@@ -294,7 +294,15 @@ The manifests in `assets/` pin the fonts and model files. To refresh the font ga
 
 The [Windows release workflow](https://github.com/franklinfarahani/motarjem/blob/main/.github/workflows/release.yml) publishes releases with the repository's visibility. Keep the same Ed25519 key across releases. Replacing it breaks trust for existing installations.
 
-When setting up a public repository, require the `windows` check on `main`, block force pushes and deletion, and restrict who can create or change `v*` tags and edit release workflows. Enable private vulnerability reporting and verify the link in [SECURITY.md](https://github.com/franklinfarahani/motarjem/blob/main/SECURITY.md).
+The [main branch ruleset](https://github.com/franklinfarahani/motarjem/blob/main/.github/rulesets/main.json) requires a pull request, resolved conversations and a passing `windows` check against the latest `main`. It blocks force pushes and deletion. A solo maintainer can merge without a second reviewer.
+
+GitHub does not activate rulesets from committed files. If your repository supports rulesets and has no equivalent rule, run this once from the repository root with GitHub CLI as a repository administrator.
+
+```bash
+gh api --method POST 'repos/{owner}/{repo}/rulesets' --input .github/rulesets/main.json
+```
+
+Restrict who can create or change `v*` tags and edit release workflows. Enable private vulnerability reporting and verify the link in [SECURITY.md](https://github.com/franklinfarahani/motarjem/blob/main/SECURITY.md).
 
 **Only for a new repository without a signing key**, use Node.js 22 and GitHub CLI in Git Bash from the repository root. Store the base64-encoded PKCS#8 key in a private folder outside the checkout and keep a secure backup.
 
